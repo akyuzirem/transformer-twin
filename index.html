@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trafo dijital ikizi</title>
+<meta name="claude:search" content="Dağıtım ve güç trafoları için etkileşimli bir dijital ikiz; yağlı (hermetik, genleşme depolu) ve kuru tip (döküm reçine) seçilebilir. Döndürülebilen 3B modelde çekirdek, sargılar, buşingler, tank, genleşme deposu, PT100 ve fanlar gibi parçalar seçilip incelenir. Isıl modelle günlük yük profili, sıcak nokta ve yalıtım yaşlanması hesaplanır; verim eğrisi, kademe ve gerilim, yağlıda Duval üçgeniyle gaz analizi, kuru tipte durum izleme ve fabrika testi tolerans kontrolü bulunur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2327);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#4d5761,#9aa5af);--line:light-dark(#b9c2c9,#343a40);--red:#e8251a;--ok:light-dark(#17703a,#4cc27a);--warn:light-dark(#a35b00,#f0a63a);--view:light-dark(#e9edf0,#0f1113)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(28px,4vw,44px);font-weight:700}
+h2{font-size:clamp(24px,3vw,34px);font-weight:600;margin-bottom:6px}
+h3{font-size:19px;font-weight:600;margin-bottom:8px}
+p{margin:0 0 10px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{padding:20px 0 14px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header p{color:var(--mute);max-width:62ch;margin:6px 0 0}
+.scroll{overflow-x:auto;display:flex;gap:6px;padding:8px 0;scrollbar-width:thin}
+.scroll a{flex:none;color:var(--ink);text-decoration:none;padding:9px 14px;border-radius:999px;background:var(--panel);font-weight:500;font-size:15px}
+.scroll a:hover{background:var(--ink);color:var(--panel)}
+nav.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+@media(max-width:900px){nav.top{position:static}}
+.hero{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;padding-bottom:18px}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative;background:var(--view);border-radius:14px;overflow:hidden;min-height:420px;height:min(64vh,640px)}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.tags{position:absolute;inset:0;pointer-events:none}
+.tag{position:absolute;transform:translate(-50%,-100%);font-size:13px;font-weight:600;padding:3px 8px;border-radius:6px;background:var(--panel);color:var(--ink);white-space:nowrap;pointer-events:auto;cursor:pointer;border:1px solid var(--line)}
+.tag.sel{background:var(--red);color:#fff;border-color:var(--red)}
+.tag::after{content:"";position:absolute;left:50%;bottom:-7px;width:1px;height:7px;background:var(--mute)}
+.tools{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:6px;pointer-events:none}
+.tools>*{pointer-events:auto}
+.seg{display:inline-flex;background:var(--panel);border-radius:10px;padding:3px;gap:2px;border:1px solid var(--line)}
+.seg button,.btn{font:500 14px Inter,sans-serif;border:0;background:transparent;color:var(--ink);padding:0 12px;min-height:38px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+.btn{background:var(--panel);border:1px solid var(--line)}
+.btn.on{background:var(--red);color:#fff;border-color:var(--red)}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.scale{position:absolute;left:10px;bottom:10px;background:var(--panel);border-radius:8px;padding:6px 10px;font-size:13px;display:none;border:1px solid var(--line)}
+.scale i{display:block;width:180px;height:8px;border-radius:4px;background:linear-gradient(90deg,#2f6bd8,#38a3a5,#e0b13a,#e8701a,#e8251a);margin:3px 0}
+.scale span{display:flex;justify-content:space-between}
+.hint{position:absolute;right:10px;bottom:10px;font-size:13px;color:var(--mute)}
+.side{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--panel);border-radius:14px;padding:16px}
+.big{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.big div{border-top:1px solid var(--line);padding-top:6px}
+.big dt{font-size:13px;color:var(--mute)}
+.big dd{margin:0;font:600 28px/1.1 "Inter Tight",sans-serif}
+.big dd small{font:500 14px Inter;color:var(--mute);margin-left:3px}
+.big dd.alarm{color:var(--red)}
+.status{margin-top:10px;font-weight:600}
+.status.bad{color:var(--red)}.status.good{color:var(--ok)}
+.time{display:flex;gap:10px;align-items:center;margin-top:10px}
+.time input{flex:1}
+.info h3{margin-bottom:4px}
+.info dl{margin:8px 0 0;display:grid;gap:6px}
+.info dt{font-size:13px;color:var(--mute)}
+.info dd{margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{font:500 13px Inter;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:0 10px;min-height:34px;cursor:pointer}
+.chips button.sel{background:var(--red);color:#fff;border-color:var(--red)}
+section{padding:26px 0;border-top:1px solid var(--line)}
+section>.wrap>p.lead{color:var(--mute);max-width:72ch}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:14px;margin-top:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:12px}
+@media(max-width:900px){.grid2,.grid3{grid-template-columns:minmax(0,1fr)}}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute);margin-bottom:10px}
+label.f output{color:var(--ink);font-weight:600}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0 12px}
+input[type=number],select{font:16px Inter;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px;width:100%}
+input[type=range]{width:100%;accent-color:var(--red);min-height:32px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.pass{color:var(--ok);font-weight:600}.fail{color:var(--red);font-weight:600}.warn{color:var(--warn);font-weight:600}
+svg.chart{width:100%;height:280px;display:block}
+svg text{font:12px Inter,sans-serif;fill:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.kpis div{background:var(--panel);border-radius:12px;padding:12px}
+.kpis dt{font-size:13px;color:var(--mute)}
+.kpis dd{margin:2px 0 0;font:600 24px/1.15 "Inter Tight",sans-serif}
+.kpis dd small{font:500 13px Inter;color:var(--mute)}
+.taps{display:grid;gap:6px;margin-top:8px}
+.tap{display:grid;grid-template-columns:9.5em minmax(0,1fr) 5.5em;gap:8px;align-items:center;font-size:14px}
+.tap b{display:block;height:22px;border-radius:5px;background:var(--line);position:relative}
+.tap b i{position:absolute;inset:0 auto 0 0;border-radius:5px;background:var(--mute)}
+.tap.best b i{background:var(--ok)}
+.tap.out b i{background:var(--red)}
+#duval{width:100%;max-width:420px;aspect-ratio:1.08;display:block;margin:auto}
+.note{font-size:13px;color:var(--mute)}
+.verdict{font:600 20px/1.2 "Inter Tight",sans-serif;margin:6px 0}
+footer{padding:24px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}.big dd{font-size:23px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<header><div class="wrap">
+  <div><h1>Trafo dijital ikizi</h1>
+  <p id="intro"></p></div>
+  <div class="row" style="min-width:min(100%,620px)">
+    <label class="f">Trafo tipi<select id="kind"><option value="oil">Yağlı</option><option value="dry">Kuru tip (döküm reçine)</option></select></label>
+    <label class="f">Güç<select id="kva"></select></label>
+    <label class="f">YG gerilimi<select id="hv"><option>6.3</option><option>10.5</option><option>15.8</option><option selected>34.5</option></select></label>
+    <label class="f">Yapı<select id="type"></select></label>
+  </div>
+</div></header>
+<nav class="top"><div class="wrap scroll">
+  <a href="#ikiz">3B ikiz</a><a href="#tasarim">Tasarım ve kayıplar</a><a href="#isil">Isıl model ve yaşlanma</a><a href="#kademe">Kademe ve gerilim</a><a href="#dga" id="navD">Gaz analizi (DGA)</a><a href="#test">Fabrika testi</a>
+</div></nav>
+
+<main>
+<div class="wrap hero" id="ikiz">
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Trafonun döndürülebilen 3B modeli"></canvas>
+    <div class="tags" id="tags"></div>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Görünüm">
+        <button data-view="out" aria-pressed="true">Dış</button><button data-view="xray" aria-pressed="false">Röntgen</button><button data-view="ex" aria-pressed="false">Patlatılmış</button>
+      </div>
+      <button class="btn" id="heat">Isı renkleri</button>
+      <button class="btn" id="lbl">Etiketler</button>
+    </div>
+    <div class="scale" id="scale">Sıcaklık<i></i><span><em>30 °C</em><em id="scM">80</em><em id="scX">130 °C</em></span></div>
+    <div class="hint">Sürükle: döndür · iki parmak / tekerlek: yakınlaş</div>
+  </div>
+  <div class="side">
+    <div class="card">
+      <dl class="big">
+        <div><dt>Yük</dt><dd id="rK">–</dd></div>
+        <div><dt>Ortam</dt><dd id="rA">–</dd></div>
+        <div><dt id="dO">Üst yağ</dt><dd id="rO">–</dd></div>
+        <div><dt>Sıcak nokta</dt><dd id="rH">–</dd></div>
+        <div><dt>Yaşlanma hızı</dt><dd id="rV">–</dd></div>
+        <div><dt>Anlık verim</dt><dd id="rE">–</dd></div>
+      </dl>
+      <div class="time"><button class="btn" id="play" aria-label="Günü oynat">▶</button><input type="range" id="t" min="0" max="1439" value="1170" aria-label="Günün saati"><output id="tO">19:30</output></div>
+      <div class="status" id="st"></div>
+    </div>
+    <div class="card info" id="info"></div>
+  </div>
+</div>
+
+<section id="tasarim"><div class="wrap">
+  <h2>Tasarım ve kayıplar</h2>
+  <p class="lead" id="desLead"></p>
+  <div class="grid2">
+    <div class="card">
+      <div class="row">
+        <label class="f">Boşta kayıp P₀ (W)<input type="number" id="p0" min="1"></label>
+        <label class="f">Yük kaybı Pₖ (W)<input type="number" id="pk" min="1"></label>
+        <label class="f">Kısa devre empedansı uₖ (%)<input type="number" id="uk" step="0.1" min="1"></label>
+        <label class="f">Güç faktörü<input type="number" id="pf" step="0.01" min="0.5" max="1" value="0.9"></label>
+      </div>
+      <button class="btn" id="reset">Güce göre yeniden doldur</button>
+      <table class="stack" style="margin-top:14px"><thead><tr><th>Büyüklük</th><th class="n">YG</th><th class="n">AG (0,4 kV)</th></tr></thead><tbody id="cur"></tbody></table>
+      <p class="note" style="margin-top:8px">Kısa devre akımı sonsuz güçlü şebeke varsayımıyla: I<sub>k</sub> = I<sub>n</sub> · 100 / u<sub>k</sub>. uₖ önerisi IEC 60076-5 asgari değerleridir.</p>
+    </div>
+    <div class="card">
+      <h3 id="effT">Verim yükle nasıl değişiyor</h3>
+      <svg class="chart" id="effC" role="img" aria-label="Yük oranına göre verim eğrisi"></svg>
+      <div class="kpis" id="effK"></div>
+    </div>
+  </div>
+</div></section>
+
+<section id="isil"><div class="wrap">
+  <h2 id="thT">Isıl model ve yaşlanma</h2>
+  <p class="lead" id="isilLead"></p>
+  <div class="grid2">
+    <div class="card">
+      <label class="f">Yük profili<select id="prof">
+        <option value="home">Konut (akşam tepesi)</option><option value="ind">Sanayi (iki vardiya)</option><option value="pv">GES bağlantı trafosu (öğle)</option><option value="ev">Şarj istasyonu (sabah ve akşam)</option><option value="flat">Sabit yük</option></select></label>
+      <label class="f">Tepe yük <output id="pkO"></output><input type="range" id="peak" min="20" max="160" value="105"></label>
+      <label class="f">Günlük ortalama ortam <output id="ambO"></output><input type="range" id="amb" min="-10" max="40" value="25"></label>
+      <div class="row">
+        <label class="f"><span id="lDor"></span><input type="number" id="dor" step="1"></label>
+        <label class="f"><span id="lDhr"></span><input type="number" id="dhr" step="1"></label>
+      </div>
+      <label class="f"><span id="lPaper"></span><select id="paper"></select></label>
+      <label class="f" id="fanL" style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input type="checkbox" id="fan" style="width:22px;height:22px;accent-color:#e8251a"> Fanlar (AF): sürekli güç +%40</label>
+    </div>
+    <div class="card">
+      <h3 id="dayT">Gün boyu sıcaklıklar</h3>
+      <svg class="chart" id="dayC" role="img" aria-label="Gün boyu yük, ortam, üst yağ ve sıcak nokta sıcaklığı"></svg>
+      <div class="legend"><span><i style="background:#e8251a"></i>Sıcak nokta</span><span><i style="background:#e0a030"></i><b id="legO" style="font-weight:400">Üst yağ</b></span><span><i style="background:#3d82d6"></i>Ortam</span><span><i style="background:var(--mute)"></i>Yük % (sağ eksen)</span></div>
+    </div>
+  </div>
+  <dl class="kpis" id="thK"></dl>
+</div></section>
+
+<section id="kademe"><div class="wrap">
+  <h2>Kademe ve gerilim</h2>
+  <p class="lead">Boşta kademe değiştirici YG sargısında ±2 × %2,5. Şebeke gerilimi ve yüke göre AG baradaki gerilim; en uygun kademe yeşil. Hedef 400 V ± %5.</p>
+  <div class="grid2">
+    <div class="card">
+      <label class="f">YG şebeke gerilimi <output id="gO"></output><input type="range" id="grid" min="90" max="110" step="0.5" value="103"></label>
+      <label class="f">Yük <output id="lO"></output><input type="range" id="load" min="0" max="150" value="80"></label>
+      <p class="note">Gerilim düşümü: Δu ≈ K(u<sub>r</sub>cosφ + u<sub>x</sub>sinφ) + K²(u<sub>x</sub>cosφ − u<sub>r</sub>sinφ)²/200. u<sub>r</sub> yük kaybından, u<sub>x</sub> uₖ'dan gelir.</p>
+    </div>
+    <div class="card"><h3 id="tapT">AG gerilimi kademeye göre</h3><div class="taps" id="taps"></div></div>
+  </div>
+</div></section>
+
+<section id="dga"><div class="wrap">
+  <div id="dgaDry" hidden>
+  <h2>Kuru tipte durum izleme</h2>
+  <p class="lead">Kuru tipte yağ olmadığı için gaz analizi yapılmaz. Sargının durumu sıcaklık, kısmi deşarj ve ortam koşullarıyla izlenir; ikiz bunları modelin beklediği değerle karşılaştırır.</p>
+  <div class="grid3">
+    <div class="card"><h3>PT100 sargı sıcaklıkları</h3><p>Her fazın AG sargısında bir sensör. Röle fanları çalıştırır, ikaz ve açma verir. İkiz aynı yükte üç fazın sıcaklığını birbiriyle ve modelin sıcak noktasıyla karşılaştırır: bir fazın kalıcı olarak sıcak kalması tıkanmış hava kanalını ya da gevşek bağlantıyı gösterir.</p><p class="note">Tipik röle ayarı F sınıfında: fan 100 °C, ikaz 130 °C, açma 140 °C.</p></div>
+    <div class="card"><h3>Kısmi deşarj</h3><p>Döküm reçinede hava boşluğu ya da çatlak kısmi deşarj üretir ve zamanla büyür. Rutin testte ölçülür (IEC 60076-11: genellikle ≤ 10 pC); sahada çevrimiçi sensörle eğilimi izlenebilir.</p><p class="note">Fabrika testi bölümünde ölçülen değeri girebilirsiniz.</p></div>
+    <div class="card"><h3>Ortam sınıfları</h3><p><b>E (çevre):</b> E0 kuru ve temiz, E1 ara sıra yoğuşma, E2 sık yoğuşma ve kirlenme.<br><b>C (iklim):</b> C1 −5 °C'ye, C2 −25 °C'ye kadar çalışma.<br><b>F (yangın):</b> F1 düşük yanıcılık ve az duman.</p><p class="note">Nem, toz ve termal kamera bulguları bakım kaydına girer.</p></div>
+  </div>
+  </div>
+  <div id="dgaOil">
+  <h2>Yağda çözünmüş gaz analizi</h2>
+  <p class="lead">Laboratuvar sonucunu girin. Duval üçgeni 1 arıza tipini, IEEE C57.104-2008 Durum 1 sınırları gazların düzeyini gösterir; olası yer 3B modelde işaretlenir.</p>
+  <div class="chips" id="dgaP"></div>
+  <div class="grid3">
+    <div class="card"><table><thead><tr><th>Gaz</th><th class="n">ppm</th><th class="n">Sınır</th></tr></thead><tbody id="gas"></tbody></table></div>
+    <div class="card"><canvas id="duval" aria-label="Duval üçgeni ve örneğin konumu"></canvas></div>
+    <div class="card" id="dgaR"></div>
+  </div>
+  </div>
+</div></section>
+
+<section id="test"><div class="wrap">
+  <h2>Fabrika testi tolerans kontrolü</h2>
+  <p class="lead">Rutin test ölçümlerini girin; beyan değerleriyle IEC 60076-1 Tablo 1 toleranslarına ve 3150 kVA'ya kadar Ecodesign sınırlarına göre karşılaştırılır. Beyan değerleri Tasarım bölümünden gelir. Kuru tipte kısmi deşarj da kontrol edilir.</p>
+  <div class="grid2">
+    <div class="card">
+      <div class="row">
+        <label class="f">Ölçülen P₀ (W)<input type="number" id="m0"></label>
+        <label class="f">Ölçülen Pₖ, 75 °C (W)<input type="number" id="mk"></label>
+        <label class="f">Ölçülen uₖ (%)<input type="number" id="mu" step="0.01"></label>
+        <label class="f">Dönüştürme oranı sapması (%)<input type="number" id="mr" step="0.01" value="0.2"></label>
+        <label class="f" id="pdL">Kısmi deşarj (pC)<input type="number" id="mpd" step="1" value="6"></label>
+      </div>
+      <button class="btn" id="mFill">Örnek ölçüm doldur</button>
+    </div>
+    <div class="card"><table class="stack"><thead><tr><th>Kontrol</th><th class="n">Beyan</th><th class="n">Ölçüm</th><th class="n">Sapma</th><th>Sınır</th><th>Sonuç</th></tr></thead><tbody id="tst"></tbody></table><div class="verdict" id="tV"></div></div>
+  </div>
+</div></section>
+</main>
+<footer><div class="wrap">Temsili, genel bir modeldir; herhangi bir üreticinin ürününü anlatmaz. Isıl katsayılar yağlıda IEC 60076-7, kuru tipte IEC 60076-12 yaklaşımına dayanır; kayıp başlangıç değerleri AB 548/2014 Kademe 2 sınırlarıdır; tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id)
+const fmt=(v,d=0)=>Number.isFinite(v)?v.toLocaleString('tr-TR',{minimumFractionDigits:d,maximumFractionDigits:d}):'–'
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
+
+// ---------- ratings ----------
+const ECO=[[25,63,600],[50,81,750],[100,130,1250],[160,189,1750],[250,270,2350],[315,324,2800],[400,387,3250],[500,459,3900],[630,540,4600],[800,585,6000],[1000,693,7600],[1250,855,9500],[1600,1080,12000],[2000,1305,15000],[2500,1575,18500],[3150,1980,23000]]
+const ECO_DRY=[[50,180,1700],[100,252,2050],[160,360,2900],[250,520,3800],[400,670,5500],[630,970,7600],[800,1080,8000],[1000,1260,9000],[1250,1450,11000],[1600,1710,13000],[2000,2000,16000],[2500,2390,19000],[3150,2800,22000]]
+const KVAS_OIL=[...ECO.map(r=>r[0]),4000,5000,6300,8000,10000,12500,16000],KVAS_DRY=ECO_DRY.map(r=>r[0])
+const dry=()=>S.kind==='dry'
+const eco=s=>{const r=(dry()?ECO_DRY:ECO).find(e=>e[0]===s);if(r)return{p0:r[1],pk:r[2],limit:true};const f=(s/3150)**0.75;return{p0:Math.round(1980*f/10)*10,pk:Math.round(23000*f/100)*100,limit:false}}
+const ukMin=s=>dry()?(s<630?4:6):s<=630?4:s<=1250?5:s<=2500?6:s<=6300?7:8
+const thermalDefaults=s=>dry()?{dor:S.paper==='H'?125:100,dhr:20,tau:60,q:1.6}:s<=2500?{dor:55,dhr:23,to:180,tw:4,x:0.8,y:1.6,k11:1,k21:1,k22:2}:{dor:52,dhr:26,to:210,tw:10,x:0.8,y:1.3,k11:0.5,k21:2,k22:2}
+
+const S={kind:'oil',fan:false,kva:1000,hv:34.5,type:'hermetic',p0:0,pk:0,uk:0,pf:0.9,prof:'home',peak:105,amb:25,dor:55,dhr:23,paper:'kraft',t:1170,view:'out',heat:false,labels:true,sel:'hv',grid:103,load:80,dgaFault:null}
+const TYPES={oil:[['hermetic','Hermetik'],['cons','Genleşme depolu']],dry:[['encl','Muhafazalı (IP23)'],['open','Açık (IP00)']]}
+const PAPERS={oil:[['kraft',"Normal kraft (98 °C'de nominal)"],['tu',"Isıl iyileştirilmiş (110 °C'de nominal)"]],dry:[['F','F sınıfı (155 °C)'],['H','H sınıfı (180 °C)']]}
+const opts=(a,v)=>a.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('')
+const kvaName=k=>k>=1000?fmt(k/1000,k%1000?2:0)+' MVA':k+' kVA'
+const limH=()=>dry()?(S.paper==='H'?180:155):120,refH=()=>dry()?(S.paper==='H'?170:145):S.paper==='kraft'?98:110
+function setKind(){const list=dry()?KVAS_DRY:KVAS_OIL;if(!list.includes(S.kva))S.kva=list.reduce((a,b)=>Math.abs(b-S.kva)<Math.abs(a-S.kva)?b:a)
+  $('kva').innerHTML=list.map(k=>`<option value="${k}" ${k===S.kva?'selected':''}>${kvaName(k)}</option>`).join('')
+  if(!TYPES[S.kind].some(t=>t[0]===S.type))S.type=TYPES[S.kind][0][0];if(!dry()&&S.kva>2500)S.type='cons'
+  $('type').innerHTML=opts(TYPES[S.kind],S.type);if(!PAPERS[S.kind].some(t=>t[0]===S.paper))S.paper=PAPERS[S.kind][0][0];$('paper').innerHTML=opts(PAPERS[S.kind],S.paper)
+  $('intro').textContent=dry()?"Kuru tip döküm reçine trafo, 50 kVA–3,15 MVA, 36 kV'a kadar. Parçaya dokunun, yük profilini oynatın: sıcak nokta, yaşlanma, verim, kademe, durum izleme ve test toleransı aynı modelden hesaplanır.":"Yağlı trafo, hermetik ya da genleşme depolu, 25 kVA–16 MVA, 36 kV'a kadar. Parçaya dokunun, yük profilini oynatın: sıcak nokta, yaşlanma, verim, kademe, gaz analizi ve test toleransı aynı modelden hesaplanır."
+  $('desLead').textContent="Değerler güce göre doldurulur; kendi tasarımınızın boşta ve yük kayıplarını yazın, bütün hesaplar onları kullanır. "+(dry()?"Başlangıç değerleri AB 548/2014 Kademe 2 kuru tip azami kayıplarıdır.":"3150 kVA'ya kadar başlangıç değerleri AB 548/2014 Kademe 2 azami kayıplarıdır; üstü ölçeklenmiş tahmindir.")
+  $('isilLead').textContent=dry()?"Kuru tip için birinci dereceden ısıl model (IEC 60076-12 yaklaşımı): sargı artışı yükün 1,6. kuvvetiyle, yaklaşık 1 saatlik zaman sabitiyle değişir. Yalıtım sınıfının sıcaklığı sınırdır; fanlar sürekli gücü %40 artırır.":"IEC 60076-7 dinamik modeli (fark denklemleri, 1 dakikalık adım). Aynı gün üç kez çalıştırılır, son gün gösterilir. Önerilen ONAN katsayıları güce göre seçilir; ısınma testinden gelen değerlerinizi girin."
+  $('lDor').textContent=dry()?'Ortalama sargı artışı (K)':'Üst yağ artışı Δθor (K)';$('lDhr').textContent=dry()?'Sıcak nokta farkı (K)':'Sıcak nokta gradyanı H·gr (K)';$('lPaper').textContent=dry()?'Yalıtım sınıfı':'Sargı kâğıdı'
+  $('fanL').style.display=dry()?'flex':'none';$('pdL').style.display=dry()?'':'none'
+  $('dO').textContent=dry()?'Ortalama sargı':'Üst yağ';$('legO').textContent=dry()?'Ortalama sargı':'Üst yağ';$('navD').textContent=dry()?'Durum izleme':'Gaz analizi (DGA)'
+  $('dgaOil').hidden=dry();$('dgaDry').hidden=!dry();$('scM').textContent=Math.round((30+limH()+10)/2);$('scX').textContent=(dry()?limH()+10:130)+' °C'}
+
+function fillDesign(){const e=eco(S.kva);S.p0=e.p0;S.pk=e.pk;S.uk=ukMin(S.kva);const th=thermalDefaults(S.kva);S.dor=th.dor;S.dhr=th.dhr;$('p0').value=S.p0;$('pk').value=S.pk;$('uk').value=S.uk;$('dor').value=S.dor;$('dhr').value=S.dhr;fillMeasured()}
+function fillMeasured(){$('m0').value=Math.round(S.p0*1.04);$('mk').value=Math.round(S.pk*1.07);$('mu').value=(S.uk*1.03).toFixed(2)}
+
+// ---------- load profiles ----------
+const g=(h,c,w)=>Math.exp(-(((h-c)/w)**2))
+const SHAPES={
+  home:h=>0.42+0.25*g(h,8,1.6)+0.58*g(h,20,2.2)+0.58*g(h-24,20,2.2)+0.15*g(h,13,3),
+  ind:h=>0.32+0.66*(h>=6.5&&h<22.5?1:0)-0.18*g(h,12.5,0.5)-0.1*g(h,14.5,0.4),
+  pv:h=>0.04+0.96*Math.max(0,Math.sin(Math.PI*(h-6)/13))**1.3,
+  ev:h=>0.22+0.75*g(h,8.5,1.3)+0.78*g(h,18.5,1.8),
+  flat:()=>1}
+const shape=(p,h)=>{const f=SHAPES[p];let m=0;for(let i=0;i<96;i++)m=Math.max(m,f(i/4));return f(h)/m}
+const ambient=(i)=>S.amb+5*Math.cos(2*Math.PI*(i/60-15)/24)
+const aging=th=>dry()?2**((th-refH())/10):S.paper==='kraft'?2**((th-98)/6):Math.exp(15000/383-15000/(th+273))
+
+function simulate(peak){
+  if(dry())return simDry(peak)
+  const p=thermalDefaults(S.kva),R=S.pk/S.p0,{x,y,k11,k21,k22,to,tw}=p,dor=S.dor,dhr=S.dhr
+  const K=i=>peak/100*shape(S.prof,i/60)
+  let k0=K(0),o=((1+k0*k0*R)/(1+R))**x*dor,h1=k21*dhr*k0**y,h2=(k21-1)*dhr*k0**y
+  const out={K:[],a:[],o:[],h:[],V:[]}
+  for(let d=0;d<3;d++)for(let i=0;i<1440;i++){
+    const k=K(i)
+    o+=1/(k11*to)*(((1+k*k*R)/(1+R))**x*dor-o)
+    h1+=1/(k22*tw)*(k21*dhr*k**y-h1)
+    h2+=1/(to/k22)*((k21-1)*dhr*k**y-h2)
+    if(d===2){const a=ambient(i),th=a+o+h1-h2;out.K.push(k);out.a.push(a);out.o.push(a+o);out.h.push(th);out.V.push(aging(th))}}
+  return finishSim(out)}
+function finishSim(out){out.maxH=Math.max(...out.h);out.maxO=Math.max(...out.o);out.maxK=Math.max(...out.K)
+  out.L=out.V.reduce((s,v)=>s+v,0)/60
+  out.kwh=out.K.reduce((s,k)=>s+(S.p0+k*k*S.pk)/1000/60,0)
+  out.mwh=out.K.reduce((s,k)=>s+k*S.kva*S.pf/1000/60,0)
+  out.ok=okSim(out);return out}
+const okSim=r=>dry()?r.maxH<=limH()&&r.maxK<=(S.fan?1.5*1.4:1.5):r.maxH<=120&&r.maxO<=105&&r.maxK<=1.5
+function simDry(peak){const{tau,q}=thermalDefaults(S.kva),ff=S.fan?1.4:1,K=i=>peak/100*shape(S.prof,i/60)
+  let w=S.dor*(K(0)/ff)**q,hs=(S.dor+S.dhr)*(K(0)/ff)**q;const out={K:[],a:[],o:[],h:[],V:[]}
+  for(let d=0;d<3;d++)for(let i=0;i<1440;i++){const k=K(i),e=(k/ff)**q;w+=(S.dor*e-w)/tau;hs+=((S.dor+S.dhr)*e-hs)/tau
+    if(d===2){const a=ambient(i);out.K.push(k);out.a.push(a);out.o.push(a+w);out.h.push(a+hs);out.V.push(aging(a+hs))}}
+  return finishSim(out)}
+function capacity(){let lo=10,hi=250;for(let n=0;n<14;n++){const m=(lo+hi)/2,r=simulate(m);okSim(r)?lo=m:hi=m}return lo}
+function steadyCap(){if(dry()){const a=S.amb+5,ff=S.fan?1.4:1;return ff*((refH()-a)/(S.dor+S.dhr))**(1/1.6)}const p=thermalDefaults(S.kva),R=S.pk/S.p0,lim=S.paper==='kraft'?98:110,a=S.amb+5;let lo=0,hi=2;for(let n=0;n<30;n++){const k=(lo+hi)/2,th=a+((1+k*k*R)/(1+R))**p.x*S.dor+S.dhr*k**p.y;th<=lim?lo=k:hi=k}return lo}
+
+// ---------- component catalogue ----------
+const C={
+  tank:{n:'Tank',r:'Aktif bölümü ve yağı taşır; hermetik yapıda oluklu duvarlar hem soğutur hem yağın genleşmesini esneyerek karşılar.',m:'Üst yağ sıcaklığı, yüzey sıcaklığı (termal kamera)',f:'Kaynak sızıntısı, oluk yorulma çatlağı, boya ve korozyon',t:'Sızdırmazlık ve basınç testi'},
+  fins:{n:'Soğutma',r:'Hermetikte oluklu panel, depoluda radyatör grupları. ONAN: yağ doğal dolaşımla ısıyı havaya verir.',m:'Üst ve alt yağ farkı, ortam sıcaklığı',f:'Tıkanma, kirlenme, vana kapalı kalması; aynı yükte üst yağın yükselmesi',t:'Sıcaklık artışı (ısınma) testi'},
+  cover:{n:'Kapak',r:'Buşingleri, kademe değiştiriciyi ve koruma elemanlarını taşır; aktif bölüm genellikle kapağa asılıdır.',m:'Conta sızıntısı',f:'Conta yaşlanması, cıvata gevşemesi',t:'Sızdırmazlık testi'},
+  core:{n:'Manyetik çekirdek',r:'Tane yönlendirilmiş silisli sacdan üç bacaklı nüve; boşta kayıp (P₀) ve boşta akımın kaynağı.',m:'Boşta kayıp, gürültü, DGA (T3 ısıl arıza)',f:'Sac kısa devresi, çok noktadan topraklama, gevşek sıkma',t:'Boşta kayıp ve akım ölçümü'},
+  lv:{n:'AG sargısı',r:'Çekirdeğe yakın iç sargı; düşük gerilim, yüksek akım. Bakır ya da alüminyum folyo veya iletken.',m:'Sargı sıcak noktası (model), yük akımı',f:'Kısa devre kuvvetiyle deformasyon, bağlantı ısınması',t:'Sargı direnci, kısa devre empedansı'},
+  hv:{n:'YG sargısı',r:'Dış sargı; kademe uçları bu sargıdan alınır. Sıcak nokta genellikle sargının üst kısmındadır.',m:'Sıcak nokta (IEC 60076-7), yaşlanma hızı, DGA',f:'Yalıtım yaşlanması, kısmi deşarj, sarımlar arası kısa devre',t:'Uygulanan ve indüklenmiş gerilim testleri, oran ve vektör grubu'},
+  hvb:{n:'YG buşingleri',r:'YG uçlarını tanktan yalıtarak dışarı çıkarır; porselen gövde, kademeli etekler.',m:'Termal kamera, kirlenme düzeyi',f:'Kirlenme ve atlama, porselen çatlağı, conta sızıntısı',t:'Dielektrik testler'},
+  lvb:{n:'AG buşingleri',r:'Üç faz ve nötr; yüksek akımı bara bağlantısına taşır.',m:'Bağlantı sıcaklığı',f:'Gevşek bağlantıda aşırı ısınma',t:'Sargı direnci'},
+  tap:{n:'Kademe değiştirici',r:'Boşta (enerjisizken) ±2 × %2,5 kademe; YG sarım sayısını değiştirerek AG gerilimini ayarlar.',m:'Kademe konumu, AG gerilimi',f:'Kontak aşınması ve karbonlaşma (DGA: D1/D2, T3)',t:'Her kademede oran ölçümü'},
+  oil:{n:'Transformatör yağı',r:'Yalıtır ve ısıyı sargılardan tank duvarına taşır. Mineral ya da ester yağ.',m:'Üst yağ sıcaklığı, DGA, nem, delinme gerilimi',f:'Nem, oksitlenme, asitlik; arızanın gazları yağda çözünür',t:'Delinme gerilimi, DGA'},
+  relay:{n:'Hermetik koruma rölesi',r:'Hermetik trafoda gaz, basınç, sıcaklık ve yağ seviyesini tek gövdede izler (DGPT2 tipi).',m:'Gaz birikimi, iç basınç, sıcaklık kontakları',f:'Gaz birikimi iç arızayı, yağ eksilmesi sızıntıyı gösterir',t:'Kontak fonksiyon testi'},
+  cons:{n:'Genleşme deposu',r:'Yağın ısıyla genleşmesini karşılar; tankı her zaman dolu tutar.',m:'Yağ seviyesi',f:'Seviye düşmesi (sızıntı), membran hasarı',t:'Seviye göstergesi kontrolü'},
+  buch:{n:'Buchholz rölesi',r:'Tank ile depo arasındaki boruda; yavaş gaz birikiminde ikaz, ani yağ akışında açma verir.',m:'İkaz ve açma kontakları, toplanan gaz',f:'Gaz: iç arıza; ani akış: ciddi kısa devre',t:'Kontak ve hava enjeksiyon testi'},
+  breather:{n:'Silikajel nefesliği',r:'Depoya giren havanın nemini tutar; nem doymuş jel renk değiştirir.',m:'Jel rengi',f:'Doymuş jel yağa nem taşır',t:'Görsel kontrol'},
+  prv:{n:'Basınç tahliye cihazı',r:'İç arızada tank basıncını hızla boşaltıp tankın yırtılmasını önler.',m:'Açma kontağı',f:'Ani basınç yükselmesi',t:'Fonksiyon kontrolü'},
+  thermo:{n:'Yağ termometresi',r:'Üst yağ sıcaklığını cebinden ölçer; ikaz ve açma kontakları vardır.',m:'Üst yağ sıcaklığı (ikizin ölçümle karşılaştırdığı değer)',f:'Sensör kayması',t:'Kalibrasyon'},
+  plate:{n:'Etiket',r:'Güç, gerilimler, bağlantı grubu (Dyn11), uₖ, kayıplar, yağ ve toplam kütle, standart.',m:'İkizin anma değerleri buradan gelir',f:'–',t:'Rutin test raporuyla eşleşmeli'},
+  valve:{n:'Boşaltma ve numune vanası',r:'Yağ boşaltma, doldurma ve DGA için yağ numunesi alma.',m:'Numune tarihi ve sonucu',f:'Damlama sızıntısı',t:'Sızdırmazlık'},
+  base:{n:'Kızak ve tekerlekler',r:'Taşıma ve yerleştirme; tekerlekler iki yöne çevrilebilir.',m:'–',f:'–',t:'–'}}
+
+const C_DRY={
+  core:{n:'Manyetik çekirdek',r:'Silisli sacdan üç bacaklı nüve, sıkma çerçeveleriyle; boşta kayıp ve gürültünün kaynağı.',m:'Boşta kayıp, gürültü',f:'Gevşek sıkma, korozyon (nemli ortamda)',t:'Boşta kayıp ve akım ölçümü'},
+  lv:{n:'AG folyo sargı',r:'Alüminyum ya da bakır folyo; kısa devre kuvvetlerine dayanıklı, iç sargı. PT100 sensörleri bu sargının üst kanalındadır.',m:'PT100 sıcaklığı, yük akımı',f:'Hava kanalında toz birikmesi, aşırı ısınma',t:'Sargı direnci, kısa devre empedansı'},
+  hv:{n:'YG döküm reçine sargı',r:'Vakum altında epoksi reçineyle dökülmüş sargı; yağ yok, yangın ve çevre riski düşük. Sıcak nokta sargının üst kısmındadır.',m:'Sıcak nokta (model), kısmi deşarj',f:'Reçinede çatlak veya boşluk, kısmi deşarj, yüzey kirlenmesi',t:'Kısmi deşarj, uygulanan ve indüklenmiş gerilim'},
+  tap:{n:'Kademe köprüleri',r:'YG sargısının önündeki cıvatalı köprüler; trafo enerjisizken ±2 × %2,5 kademe değiştirilir.',m:'Kademe konumu, AG gerilimi',f:'Gevşek köprü, yanlış konum',t:'Her kademede oran ölçümü'},
+  hvb:{n:'YG bağlantıları',r:'Üçgen bağlantı çubukları ve YG uçları; mesnet izolatörleriyle taşınır.',m:'Termal kamera',f:'Gevşek bağlantı, izolatör kirlenmesi',t:'Dielektrik testler'},
+  lvb:{n:'AG baraları',r:'Yıldız bağlantı ve nötr; yüksek akımı panoya taşır.',m:'Bara sıcaklığı',f:'Gevşek bara bağlantısında ısınma',t:'Sargı direnci'},
+  ptc:{n:'PT100 ve sıcaklık rölesi',r:'Her fazda PT100 sensör; röle fanları çalıştırır, ikaz ve açma verir.',m:'Üç faz sargı sıcaklığı (ikizin ölçümle karşılaştırdığı değer)',f:'Sensör kopukluğu, faz farkı',t:'Röle fonksiyon testi'},
+  fan:{n:'Fanlar (AF)',r:'Sargıların altından hava üfler; sürekli gücü yaklaşık %40 artırır.',m:'Çalışma saati, akım',f:'Rulman aşınması, fan durması',t:'Fonksiyon kontrolü'},
+  encl:{n:'Muhafaza',r:'IP23 sac muhafaza; dokunmaya karşı korur, havalandırma panjurları vardır.',m:'İç hava sıcaklığı, nem',f:'Panjur tıkanması, yoğuşma',t:'Görsel kontrol'},
+  plate:{n:'Etiket',r:'Güç, gerilimler, bağlantı grubu (Dyn11), uₖ, kayıplar, yalıtım sınıfı, E/C/F sınıfları.',m:'İkizin anma değerleri buradan gelir',f:'–',t:'Rutin test raporuyla eşleşmeli'},
+  base:{n:'Şase ve tekerlekler',r:'Taşıma ve yerleştirme.',m:'–',f:'–',t:'–'}}
+const cc=k=>(dry()&&C_DRY[k])||C[k]
+
+// ---------- 3D ----------
+const stage=$('stage'),cv=$('cv')
+const R3=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});R3.setPixelRatio(Math.min(2,devicePixelRatio))
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,0.05,100)
+const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.52
+scene.add(new THREE.HemisphereLight(0xffffff,0x606870,0.9))
+const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(4,7,5);scene.add(sun)
+const fill=new THREE.DirectionalLight(0xffffff,0.3);fill.position.set(-5,3,-4);scene.add(fill)
+const ground=new THREE.Mesh(new THREE.CircleGeometry(6,48),new THREE.MeshStandardMaterial({color:0x9aa4ac,roughness:1,transparent:true,opacity:0.35}));ground.rotation.x=-Math.PI/2;scene.add(ground)
+const M=(c,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:0.55,metalness:0.25,...o})
+const mats={tank:M(0x8e979d),fins:M(0x8e979d),cover:M(0x7c858b),core:M(0x3c4146,{metalness:0.6}),lv:M(0xb86a2e,{metalness:0.5}),hv:M(0xc8894f,{metalness:0.4}),porc:M(0x6b3b22,{roughness:0.3}),cu:M(0xc07a3a,{metalness:0.7}),dark:M(0x2b2f33),oil:M(0xd8a32a,{transparent:true,opacity:0.22,depthWrite:false}),gel:M(0xe27a1f),glass:M(0xdfe7ec,{transparent:true,opacity:0.6}),plate:M(0xd9dde0,{metalness:0.7}),red:M(0xb3261e),resin:M(0x7d8c96,{roughness:0.35,metalness:0.1}),white:M(0xe8eaec),encl:M(0x9aa3a9)}
+const shells=['tank','fins','cover','encl']
+let root=null,groups={},bodyMeshes=[],view3={H:1,d:4},frame=0
+const box=(w,h,d,m)=>new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m)
+const cyl=(r,h,m,s=24,r2)=>new THREE.Mesh(new THREE.CylinderGeometry(r2??r,r,h,s),m)
+function grp(id,ex){const G=new THREE.Group();G.userData={id,ex:ex||new THREE.Vector3()};groups[id]=G;root.add(G);return G}
+function put(G,m,x,y,z){m.position.set(x,y,z);m.userData.id=G.userData.id;G.add(m);bodyMeshes.push(m);return m}
+
+function build(){
+  if(root){scene.remove(root);root.traverse(o=>{if(o.geometry)o.geometry.dispose()})}
+  root=new THREE.Group();groups={};bodyMeshes=[];scene.add(root)
+  if(dry())return buildDry()
+  const f=(S.kva/1000)**0.28,L=1.6*f,W=0.95*f,H=1.4*f,b=0.16*f,top=b+H,her=S.type==='hermetic'
+  const sp=L*0.31,rC=0.085*f,rL=0.15*f,rH=0.225*f,wh=H*0.62,wy=b+H*0.46,up=H*1.15
+  // base
+  const B=grp('base');put(B,box(L*1.02,0.05*f,W*0.9,mats.dark),0,b-0.06*f,0)
+  for(const sx of[-1,1])for(const sz of[-1,1]){const w=cyl(0.06*f,0.05*f,mats.dark,16);w.rotation.x=Math.PI/2;put(B,w,sx*L*0.38,0.06*f,sz*W*0.36)}
+  // tank
+  const T=grp('tank');put(T,box(L,H,W,mats.tank),0,b+H/2,0)
+  for(const sx of[-1,1])for(const sz of[-1,1])put(T,box(0.05*f,0.08*f,0.03*f,mats.dark),sx*L*0.46,top+0.04*f,sz*(W/2+0.015*f))
+  // cooling
+  const F=grp('fins',new THREE.Vector3(0,0,0))
+  if(her){const n=Math.round(L/(0.06*f)),fg=new THREE.BoxGeometry(0.012*f,H*0.86,0.17*f)
+    for(const sz of[-1,1])for(let i=0;i<n;i++){const m=new THREE.Mesh(fg,mats.fins);put(F,m,-L/2+L*(i+0.5)/n,b+H*0.47,sz*(W/2+0.085*f))}
+    const ne=Math.round(W/(0.07*f)),fe=new THREE.BoxGeometry(0.13*f,H*0.86,0.012*f)
+    for(const sx of[-1,1])for(let i=1;i<ne-1;i++){const m=new THREE.Mesh(fe,mats.fins);put(F,m,sx*(L/2+0.065*f),b+H*0.47,-W/2+W*(i+0.5)/ne)}}
+  else{const pg=new THREE.BoxGeometry(0.02*f,H*0.8,0.42*f)
+    for(const sz of[-1,1])for(const bx of[-1,1]){for(let i=0;i<7;i++){const m=new THREE.Mesh(pg,mats.fins);put(F,m,bx*L*0.24+(i-3)*0.055*f,b+H*0.5,sz*(W/2+0.26*f))}
+      for(const hy of[b+H*0.12,b+H*0.88]){const hd=cyl(0.025*f,0.42*f,mats.fins,12);hd.rotation.z=Math.PI/2;put(F,hd,bx*L*0.24,hy,sz*(W/2+0.26*f));const st=cyl(0.03*f,0.1*f,mats.fins,12);st.rotation.x=Math.PI/2;put(F,st,bx*L*0.24,hy,sz*(W/2+0.04*f))}}}
+  // oil
+  const O=grp('oil');put(O,box(L*0.97,H*(her?0.96:0.95),W*0.95,mats.oil),0,b+H*0.48,0)
+  // active part
+  const ex=new THREE.Vector3(0,up,0)
+  const Co=grp('core',ex);for(const i of[-1,0,1])put(Co,cyl(rC,wh*1.12,mats.core,24),i*sp,wy,0)
+  for(const yy of[wy-wh*0.56-0.05*f,wy+wh*0.56+0.05*f])put(Co,box(2*sp+2*rC,0.1*f,rC*1.9,mats.core),0,yy,0)
+  const Lv=grp('lv',ex),Hv=grp('hv',ex)
+  for(const i of[-1,0,1]){put(Lv,new THREE.Mesh(new THREE.CylinderGeometry(rL,rL,wh*0.98,32,1,true),mats.lv),i*sp,wy,0).material.side=THREE.DoubleSide
+    put(Hv,cyl(rH,wh*0.9,mats.hv,40),i*sp,wy,0)
+    for(let k=0;k<6;k++)put(Hv,cyl(rH*1.01,0.006*f,mats.dark,40),i*sp,wy-wh*0.42+k*wh*0.168,0)}
+  // cover and mounted items
+  const cu=new THREE.Vector3(0,up+H*0.35,0)
+  const Cv=grp('cover',cu);put(Cv,box(L*1.04,0.05*f,W*1.04,mats.cover),0,top+0.025*f,0)
+  const Hb=grp('hvb',cu),hbh=0.34*f*(0.8+S.hv/90)
+  for(const i of[-1,0,1]){const x=i*sp,z=W*0.2;put(Hb,cyl(0.05*f,hbh,mats.porc,20),x,top+0.05*f+hbh/2,z)
+    for(let k=0;k<Math.round(4+S.hv/8);k++)put(Hb,cyl(0.085*f,0.012*f,mats.porc,20),x,top+0.1*f+k*hbh*0.8/Math.round(4+S.hv/8),z)
+    put(Hb,cyl(0.012*f,0.07*f,mats.cu,10),x,top+0.05*f+hbh+0.035*f,z)}
+  const Lb=grp('lvb',cu);for(const i of[-1.5,-0.5,0.5,1.5]){const x=i*sp*0.62,z=-W*0.26;put(Lb,cyl(0.035*f,0.14*f,mats.porc,16),x,top+0.12*f,z);put(Lb,box(0.05*f,0.07*f,0.012*f,mats.cu),x,top+0.22*f,z)}
+  const Tp=grp('tap',cu);put(Tp,cyl(0.055*f,0.06*f,mats.dark,20),-L*0.4,top+0.08*f,-W*0.02);put(Tp,box(0.12*f,0.018*f,0.025*f,mats.red),-L*0.4+0.03*f,top+0.12*f,-W*0.02)
+  const Th=grp('thermo',cu);put(Th,cyl(0.04*f,0.02*f,mats.glass,20),L*0.42,top+0.1*f,-W*0.3).rotation.x=Math.PI/2;put(Th,cyl(0.01*f,0.06*f,mats.dark,8),L*0.42,top+0.06*f,-W*0.3)
+  const Pr=grp('prv',cu);put(Pr,cyl(0.045*f,0.06*f,mats.dark,16),L*0.42,top+0.08*f,W*0.3);put(Pr,cyl(0.06*f,0.015*f,mats.red,16),L*0.42,top+0.115*f,W*0.3)
+  if(her){const Re=grp('relay',cu);put(Re,cyl(0.045*f,0.12*f,mats.dark,16),L*0.42,top+0.11*f,W*0.02);put(Re,box(0.09*f,0.06*f,0.09*f,mats.tank),L*0.42,top+0.2*f,W*0.02);put(Re,cyl(0.03*f,0.01*f,mats.glass,16),L*0.42,top+0.235*f,W*0.02)}
+  else{const ce=new THREE.Vector3(0,up+H*0.6,-0.3*f),Cs=grp('cons',ce),cl=L*0.7,cr=0.16*f,cy=top+0.5*f,cz=-W*0.18
+    const c=cyl(cr,cl,mats.tank,28);c.rotation.z=Math.PI/2;put(Cs,c,0,cy,cz)
+    for(const s of[-1,1])put(Cs,box(0.04*f,cy-cr-top,0.06*f,mats.dark),s*cl*0.35,top+(cy-cr-top)/2,cz)
+    put(Cs,cyl(0.05*f,0.01*f,mats.glass,20),cl/2+0.006*f,cy,cz).rotation.z=Math.PI/2
+    const Bu=grp('buch',ce),px=-cl*0.25,pipe=cyl(0.02*f,cy-top-cr+0.02*f,mats.dark,10);put(Bu,pipe,px,top+(cy-cr-top)/2,cz+0.02*f);put(Bu,box(0.1*f,0.08*f,0.08*f,mats.red),px,top+(cy-cr-top)*0.45,cz+0.02*f)
+    const Br=grp('breather',ce);put(Br,cyl(0.01*f,0.2*f,mats.dark,8),cl*0.3,cy-cr-0.1*f,cz-cr*0.7);put(Br,cyl(0.05*f,0.18*f,mats.glass,16),cl*0.3,cy-cr-0.27*f,cz-cr*0.7);put(Br,cyl(0.044*f,0.15*f,mats.gel,16),cl*0.3,cy-cr-0.27*f,cz-cr*0.7)}
+  const Pl=grp('plate');put(Pl,box(0.006*f,0.16*f,0.24*f,mats.plate),L/2+(her?0.135:0.006)*f,b+H*0.62,0)
+  const Va=grp('valve');const v=cyl(0.025*f,0.08*f,mats.dark,12);v.rotation.z=Math.PI/2;put(Va,v,-L/2-0.04*f,b+0.12*f,W*0.25);put(Va,box(0.015*f,0.06*f,0.06*f,mats.red),-L/2-0.08*f,b+0.12*f,W*0.25)
+  finish(L,H)}
+function finish(L,H){
+  for(const G of Object.values(groups)){G.userData.home=G.position.clone();const bb=new THREE.Box3().setFromObject(G);G.userData.anchor=new THREE.Vector3((bb.min.x+bb.max.x)/2,bb.max.y,(bb.min.z+bb.max.z)/2)}
+  const d=Math.max(L,H)*2.7;if(!build.done){cam.position.set(d*0.85,d*0.55,d*0.95);build.done=1}
+  view3={H,d};ctl.target.set(0,S.view==='ex'?H*1.35:H*0.75,0);ctl.minDistance=d*0.25;ctl.maxDistance=d*3
+  tagMats();mkTags();applyView(true);paint()}
+
+function buildDry(){
+  const f=(S.kva/1000)**0.28,L=1.5*f,W=0.8*f,b=0.12*f,sp=L*0.31,rC=0.085*f,rL=0.15*f,rH=0.235*f,wh=1.45*f*0.62,y0=b+0.22*f,wy=y0+0.1*f+wh/2,top=wy+wh/2+0.1*f,H=top+0.35*f,open=S.type==='open'
+  const B=grp('base');for(const sz of[-1,1]){put(B,box(L*1.05,0.08*f,0.09*f,mats.dark),0,b,sz*W*0.32);for(const sx of[-1,1]){const w=cyl(0.06*f,0.05*f,mats.dark,16);w.rotation.x=Math.PI/2;put(B,w,sx*L*0.4,0.06*f,sz*W*0.32)}}
+  const Co=grp('core');for(const i of[-1,0,1])put(Co,cyl(rC,wh*1.12,mats.core,24),i*sp,wy,0)
+  for(const yy of[wy-wh*0.56-0.05*f,wy+wh*0.56+0.05*f]){put(Co,box(2*sp+2*rC,0.1*f,rC*1.9,mats.core),0,yy,0);for(const sz of[-1,1])put(Co,box(2*sp+2*rC+0.12*f,0.14*f,0.025*f,mats.dark),0,yy,sz*(rC+0.03*f))}
+  const Lv=grp('lv',new THREE.Vector3(0,H*0.55,0));for(const i of[-1,0,1])put(Lv,new THREE.Mesh(new THREE.CylinderGeometry(rL,rL,wh*0.98,32,1,true),mats.lv),i*sp,wy,0).material.side=THREE.DoubleSide
+  const ex=new THREE.Vector3(0,H*1.0,0),Hv=grp('hv',ex)
+  for(const i of[-1,0,1]){put(Hv,cyl(rH,wh*0.9,mats.hv,40),i*sp,wy,0);for(const yy of[-1,1])put(Hv,cyl(rH*1.015,0.03*f,mats.dark,40),i*sp,wy+yy*wh*0.43,0)}
+  const Tp=grp('tap',ex);for(const i of[-1,0,1]){put(Tp,box(0.16*f,0.1*f,0.02*f,mats.white),i*sp,wy,rH+0.005*f);for(let k=0;k<5;k++)put(Tp,cyl(0.008*f,0.03*f,mats.cu,8),i*sp-0.06*f+k*0.03*f,wy,rH+0.02*f).rotation.x=Math.PI/2;put(Tp,box(0.04*f,0.012*f,0.01*f,mats.cu),i*sp,wy+0.02*f,rH+0.035*f)}
+  const Hb=grp('hvb',ex),ty=wy+wh*0.47;const bar=cyl(0.012*f,2*sp,mats.cu,10);bar.rotation.z=Math.PI/2;put(Hb,bar,0,ty+0.05*f,rH*0.75)
+  for(const i of[-1,0,1]){put(Hb,cyl(0.012*f,0.05*f,mats.cu,10),i*sp,ty+0.025*f,rH*0.75);put(Hb,cyl(0.035*f,0.12*f,mats.white,16),i*sp,ty+0.17*f,rH*0.75);put(Hb,cyl(0.012*f,0.14*f,mats.cu,10),i*sp,ty+0.17*f+0.13*f,rH*0.75)}
+  const Lb=grp('lvb',new THREE.Vector3(0,H*0.55,0));for(const x of[-sp,0,sp,sp+0.18*f]){put(Lb,box(0.06*f,0.42*f,0.012*f,mats.cu),x,top+0.08*f,-rL-0.02*f)}
+  put(Lb,box(2*sp+0.24*f,0.05*f,0.012*f,mats.cu),0.09*f,top+0.3*f,-rL-0.02*f)
+  const Pt=grp('ptc');for(const i of[-1,0,1])put(Pt,cyl(0.012*f,0.08*f,mats.white,10),i*sp+rL*0.7,wy+wh*0.5+0.02*f,-rL*0.7)
+  put(Pt,box(0.2*f,0.24*f,0.08*f,mats.dark),-L*0.42,b+0.2*f,W*0.42);put(Pt,box(0.12*f,0.06*f,0.005*f,mats.glass),-L*0.42,b+0.25*f,W*0.42+0.042*f)
+  if(S.fan){const Fa=grp('fan',new THREE.Vector3(0,0,0.25*f));for(const sz of[-1,1])for(const sx of[-1,1]){put(Fa,box(L*0.3,0.09*f,0.12*f,mats.dark),sx*sp*0.6,y0-0.04*f,sz*(rH+0.08*f))}}
+  if(!open){const En=grp('encl',new THREE.Vector3(0,0,-1.8*f));const ew=L*1.3,ed=W*1.55,eh=H+0.1*f;put(En,box(ew,eh,ed,mats.encl),0,eh/2,0)
+    for(let k=0;k<6;k++)put(En,box(ew*0.5,0.012*f,0.004*f,mats.dark),0,0.15*f+k*0.05*f,ed/2+0.003*f)}
+  const Pl=grp('plate');put(Pl,box(0.24*f,0.16*f,0.006*f,mats.plate),L*0.38,b+0.2*f,W*0.42)
+  finish(L,H*0.85)}
+
+// labels
+const tagsEl=$('tags');let tagEls={}
+function mkTags(){tagsEl.innerHTML=Object.keys(groups).filter(k=>k!=='base').map(k=>`<span class="tag" data-id="${k}">${cc(k).n}</span>`).join('');tagEls={};tagsEl.querySelectorAll('.tag').forEach(t=>{tagEls[t.dataset.id]=t;t.onclick=()=>select(t.dataset.id)})}
+const v3=new THREE.Vector3()
+function placeTags(){const w=stage.clientWidth,h=stage.clientHeight,small=w<560
+  for(const[k,el]of Object.entries(tagEls)){const G=groups[k];const vis=(S.labels&&(!small||k===S.sel))||k===S.sel
+    const hidden=(k==='oil'&&S.view!=='xray')||(!dry()&&['core','lv','hv'].includes(k)&&S.view==='out')
+    if(!vis||hidden){el.style.display='none';continue}
+    v3.copy(G.userData.anchor).add(G.position).sub(G.userData.home).project(cam)
+    if(v3.z>1){el.style.display='none';continue}
+    el.style.display='';el.style.left=((v3.x+1)/2*w)+'px';el.style.top=((1-v3.y)/2*h-4)+'px';el.classList.toggle('sel',k===S.sel)}}
+
+// views
+function applyView(snap){if(!snap)frame=40;for(const k of shells){const m=mats[k];const x=S.view!=='out';const e=k==='encl';m.transparent=x||e;m.opacity=x?(e?0.08:0.13):e?0.3:1;m.depthWrite=!(x||e);m.needsUpdate=true}
+  mats.oil.visible=S.view==='xray';groups.oil&&(groups.oil.visible=S.view==='xray')
+  for(const G of Object.values(groups)){G.userData.target=G.userData.home.clone();if(S.view==='ex')G.userData.target.add(G.userData.ex);if(snap)G.position.copy(G.userData.target)}
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===S.view))}
+
+// heat colours
+const ramp=[[30,[47,107,216]],[55,[56,163,165]],[80,[224,177,58]],[105,[232,112,26]],[130,[232,37,26]]]
+function heatColor(t){const mx=dry()?limH()+10:130;t=30+(clamp(t,30,mx)-30)*100/(mx-30);for(let i=1;i<ramp.length;i++)if(t<=ramp[i][0]){const[a,ca]=ramp[i-1],[b2,cb]=ramp[i],u=(t-a)/(b2-a);return new THREE.Color(...ca.map((c,j)=>(c+(cb[j]-c)*u)/255))}}
+const base={lv:0xb86a2e,hv:0xc8894f,core:0x3c4146,oil:0xd8a32a,tank:0x8e979d,fins:0x8e979d}
+function paint(){const s=SIM,i=S.t;for(const k in base)mats[k].color.set(base[k]);if(dry()){mats.hv.color.set(0x7d8c96);mats.lv.color.set(0xa9adb0)}
+  if(S.heat&&s){const o=s.o[i],h=s.h[i];mats.hv.color.copy(heatColor(h));mats.lv.color.copy(heatColor(h-6));mats.core.color.copy(heatColor(o-5));mats.oil.color.copy(heatColor(o));mats.tank.color.copy(heatColor(o-8));mats.fins.color.copy(heatColor(o-15))}
+  for(const m of bodyMeshes){const k=m.userData.mk;if(!k)continue;const sel=m.userData.id===S.sel||(S.dgaFault&&DGA_LOC[S.dgaFault]?.includes(m.userData.id))
+    if(sel){if(m.userData.own)m.material.copy(mats[k]);else{m.material=mats[k].clone();m.userData.own=true}m.material.emissive.set(0x8a1510)}
+    else if(m.userData.own){m.material.dispose();m.material=mats[k];m.userData.own=false}}
+  $('scale').style.display=S.heat?'block':'none';$('heat').classList.toggle('on',S.heat);$('lbl').classList.toggle('on',S.labels)}
+function tagMats(){for(const m of bodyMeshes){for(const[k,v]of Object.entries(mats))if(v===m.material)m.userData.mk=k}}
+
+const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let down=null
+cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY])
+cv.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=cv.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,cam)
+  const hits=ray.intersectObjects(bodyMeshes.filter(m=>m.parent.visible&&!(S.view!=='out'&&['tank','fins','cover','oil','encl'].includes(m.userData.id))),false);if(hits[0])select(hits[0].object.userData.id)})
+
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;R3.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage)
+function loop(){requestAnimationFrame(loop);for(const G of Object.values(groups))if(G.userData.target)G.position.lerp(G.userData.target,0.12);ctl.update();R3.render(scene,cam);placeTags()
+  if(frame>0){frame--;const ty=S.view==='ex'?view3.H*1.35:view3.H*0.75,want=view3.d*(S.view==='ex'?2.3:1.39);ctl.target.y+=(ty-ctl.target.y)*0.12;const off=cam.position.clone().sub(ctl.target),len=off.length();off.setLength(len+(want-len)*0.12);cam.position.copy(ctl.target).add(off)}
+  if(playing){S.t=(S.t+2)%1440;$('t').value=S.t;live()}}
+
+// ---------- panels ----------
+function select(id){S.sel=id;const c=cc(id);$('info').innerHTML=`<h3>${c.n}</h3><p>${c.r}</p><dl><div><dt>İkizde izlenen</dt><dd>${c.m}</dd></div><div><dt>Tipik arıza</dt><dd>${c.f}</dd></div><div><dt>İlgili test</dt><dd>${c.t}</dd></div></dl><div class="chips">${Object.keys(groups).filter(k=>k!=='base').map(k=>`<button data-c="${k}" class="${k===id?'sel':''}">${cc(k).n}</button>`).join('')}</div>`
+  $('info').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>select(b.dataset.c));paint()}
+
+let SIM=null,playing=false
+const hhmm=i=>String(Math.floor(i/60)).padStart(2,'0')+':'+String(i%60).padStart(2,'0')
+function live(){const s=SIM,i=S.t,k=s.K[i]
+  $('tO').value=hhmm(i);$('rK').innerHTML=`${fmt(k*100)}<small>%</small>`;$('rA').innerHTML=`${fmt(s.a[i],1)}<small>°C</small>`
+  $('rO').innerHTML=`${fmt(s.o[i],1)}<small>°C</small>`;$('rO').className=!dry()&&s.o[i]>105?'alarm':''
+  $('rH').innerHTML=`${fmt(s.h[i],1)}<small>°C</small>`;$('rH').className=s.h[i]>limH()?'alarm':''
+  $('rV').innerHTML=`${fmt(s.V[i],s.V[i]<10?2:0)}<small>× nominal</small>`;$('rV').className=s.V[i]>8?'alarm':''
+  const P=k*S.kva*S.pf;$('rE').innerHTML=k>0.005?`${fmt(100*P/(P+(S.p0+k*k*S.pk)/1000),2)}<small>%</small>`:'–'
+  if(S.heat)paint();drawDay()}
+
+function all(){
+  SIM=simulate(S.peak);const s=SIM
+  $('pkO').value=`%${S.peak} · ${fmt(S.kva*S.peak/100)} kVA`;$('ambO').value=`${S.amb} °C (öğleden sonra +5)`
+  $('st').className='status '+(s.ok?'good':'bad');$('st').textContent=s.ok?(dry()?`Bu gün ${S.paper} sınıfı sıcaklık sınırı (${limH()} °C) içinde.`:'Bu gün IEC 60076-7 normal çevrimsel yükleme sınırları içinde.'):`Sınır aşılıyor: ${[s.maxH>limH()?`sıcak nokta ${limH()} °C`:'',!dry()&&s.maxO>105?'üst yağ 105 °C':'',!dry()&&s.maxK>1.5?'akım 1,5 pu':''].filter(Boolean).join(', ')}.`
+  const cap=capacity(),sc=steadyCap(),life=s.L/24
+  $('thT').textContent=s.ok?`Bu yükte en sıcak nokta ${fmt(s.maxH)} °C; gün ${fmt(s.L,1)} saatlik ömür tüketiyor`:`Bu yükte sıcak nokta ${fmt(s.maxH)} °C'ye çıkıyor; tepe yük %${fmt(cap)} ile sınırlanmalı`
+  $('thK').innerHTML=[
+    ['En yüksek sıcak nokta',`${fmt(s.maxH,1)}<small> °C · sınır ${limH()}</small>`],dry()?['En yüksek ortalama sargı',`${fmt(s.maxO,1)}<small> °C</small>`]:['En yüksek üst yağ',`${fmt(s.maxO,1)}<small> °C · sınır 105</small>`],
+    ['Günlük ömür tüketimi',`${fmt(s.L,1)}<small> saat / 24 (${fmt(life,2)} gün)</small>`],['Bu profille izin verilen tepe',`%${fmt(cap)}<small> · ${fmt(S.kva*cap/100)} kVA</small>`],
+    ['Sürekli yükte nominal ömür sınırı',`%${fmt(sc*100)}<small> · ${S.amb+5} °C ortamda</small>`],['Günlük kayıp enerjisi',`${fmt(s.kwh,1)}<small> kWh · yıllık ${fmt(s.kwh*0.365,1)} MWh</small>`],
+    ['Günlük aktarılan enerji',`${fmt(s.mwh,1)}<small> MWh</small>`],['Günlük enerji verimi',`${fmt(100*s.mwh/(s.mwh+s.kwh/1000),2)}<small> %</small>`]
+  ].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')
+  design();taps();test();live();paint()}
+
+function design(){const In=(kv)=>S.kva/(Math.sqrt(3)*kv),ih=In(S.hv),il=In(0.4)
+  $('cur').innerHTML=[['Anma akımı',`${fmt(ih,1)} A`,`${fmt(il)} A`],['Kısa devre akımı',`${fmt(ih*100/S.uk/1000,2)} kA`,`${fmt(il*100/S.uk/1000,1)} kA`],['Bağlantı grubu','D','yn11']].map(r=>`<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td></tr>`).join('')
+  const kopt=Math.sqrt(S.p0/S.pk),eta=k=>{const P=k*S.kva*S.pf;return 100*P/(P+(S.p0+k*k*S.pk)/1000)}
+  $('effT').textContent=`En yüksek verim %${fmt(kopt*100)} yükte: ${fmt(eta(kopt),2)} %`
+  const e=eco(S.kva)
+  $('effK').innerHTML=[['%50 yükte verim',`${fmt(eta(0.5),2)}<small> %</small>`],['%100 yükte verim',`${fmt(eta(1),2)}<small> %</small>`],['Kayıp oranı Pₖ/P₀',fmt(S.pk/S.p0,1)],
+    [e.limit?'Ecodesign Kademe 2':'Ecodesign',e.limit?(S.p0<=e.p0&&S.pk<=e.pk?'<span class="pass">Uygun</span>':'<span class="fail">Sınır aşılıyor</span>'):'<small>3150 kVA üstü PEI ile değerlendirilir</small>']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')
+  const svg=$('effC'),w=svg.clientWidth||600,h=280,p={l:46,r:14,t:12,b:30},X=k=>p.l+k/1.5*(w-p.l-p.r)
+  const lo=Math.floor(eta(0.05)*10)/10,hi=Math.ceil(eta(kopt)*10+1)/10,Y=v=>p.t+(hi-v)/(hi-lo)*(h-p.t-p.b)
+  let d='';for(let k=0.05;k<=1.5001;k+=0.01)d+=(d?'L':'M')+X(k).toFixed(1)+','+Y(eta(k)).toFixed(1)
+  let ax='';for(let k=0;k<=1.5;k+=0.25)ax+=`<line x1="${X(k)}" x2="${X(k)}" y1="${p.t}" y2="${h-p.b}" stroke="var(--line)"/><text x="${X(k)}" y="${h-10}" text-anchor="middle">%${k*100}</text>`
+  const st=(hi-lo)/4;for(let i=0;i<=4;i++){const v=lo+i*st;ax+=`<text x="${p.l-6}" y="${Y(v)+4}" text-anchor="end">${fmt(v,1)}</text>`}
+  const kc=SIM.K[S.t]
+  svg.innerHTML=ax+`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="${X(kopt)}" cy="${Y(eta(kopt))}" r="5" fill="var(--ok)"/><text x="${X(kopt)}" y="${Y(eta(kopt))-10}" text-anchor="middle" style="fill:var(--ink)">en yüksek</text>`+(kc>0.05?`<circle cx="${X(Math.min(1.5,kc))}" cy="${Y(eta(Math.min(1.5,kc)))}" r="6" fill="#e8251a"/><text x="${X(Math.min(1.5,kc))}" y="${Y(eta(Math.min(1.5,kc)))+20}" text-anchor="middle" style="fill:#e8251a">${hhmm(S.t)}</text>`:'')}
+
+function drawDay(){const s=SIM,svg=$('dayC'),w=svg.clientWidth||600,h=280,p={l:40,r:40,t:12,b:28}
+  const all=[...s.h,...s.a,limH()],hi=Math.ceil(Math.max(...all)/10)*10+5,lo=Math.min(0,Math.floor(Math.min(...s.a)/10)*10),X=i=>p.l+i/1439*(w-p.l-p.r),Y=v=>p.t+(hi-v)/(hi-lo)*(h-p.t-p.b),YK=k=>p.t+(1-k/1.6)*(h-p.t-p.b)
+  const path=(a,f)=>a.map((v,i)=>i%5?'':(i?'L':'M')+X(i).toFixed(1)+','+f(v).toFixed(1)).join('')
+  let ax='';for(let hh=0;hh<=24;hh+=3)ax+=`<line x1="${X(hh*60)}" x2="${X(hh*60)}" y1="${p.t}" y2="${h-p.b}" stroke="var(--line)"/><text x="${X(Math.min(1439,hh*60))}" y="${h-8}" text-anchor="middle">${hh}</text>`
+  for(let v=lo;v<=hi;v+=20)ax+=`<text x="${p.l-6}" y="${Y(v)+4}" text-anchor="end">${v}</text>`
+  for(const k of[0.5,1,1.5])ax+=`<text x="${w-p.r+6}" y="${YK(k)+4}">%${k*100}</text>`
+  const lim=(v,t)=>`<line x1="${p.l}" x2="${w-p.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e8251a" stroke-dasharray="5 4" opacity=".7"/><text x="${p.l+4}" y="${Y(v)-4}" style="fill:#e8251a">${t}</text>`
+  svg.innerHTML=ax+lim(limH(),`sıcak nokta sınırı ${limH()} °C`)+(dry()?'':lim(105,'üst yağ 105 °C'))+`<path d="${path(s.K,YK)}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="2 3"/><path d="${path(s.a,Y)}" fill="none" stroke="#3d82d6" stroke-width="2"/><path d="${path(s.o,Y)}" fill="none" stroke="#e0a030" stroke-width="2.5"/><path d="${path(s.h,Y)}" fill="none" stroke="#e8251a" stroke-width="2.5"/><line x1="${X(S.t)}" x2="${X(S.t)}" y1="${p.t}" y2="${h-p.b}" stroke="var(--ink)"/><circle cx="${X(S.t)}" cy="${Y(s.h[S.t])}" r="5" fill="#e8251a"/>`
+  $('dayT').textContent=`${hhmm(S.t)}: yük %${fmt(s.K[S.t]*100)}, sıcak nokta ${fmt(s.h[S.t],1)} °C`}
+
+function taps(){const pf=S.pf,sn=Math.sqrt(1-pf*pf),ur=S.pk/(10*S.kva),ux=Math.sqrt(Math.max(0,S.uk**2-ur**2)),K=S.load/100
+  const du=K*(ur*pf+ux*sn)+K*K*(ux*pf-ur*sn)**2/200
+  const rows=[5,2.5,0,-2.5,-5].map((p,i)=>{const v=400*(S.grid/100)/(1+p/100)*(1-du/100);return{n:i+1,p,v}})
+  const best=rows.reduce((a,b)=>Math.abs(b.v-400)<Math.abs(a.v-400)?b:a)
+  $('gO').value=`%${S.grid} · ${fmt(S.hv*S.grid/100,2)} kV`;$('lO').value=`%${S.load}`
+  $('tapT').textContent=`Kademe ${best.n} ile AG ${fmt(best.v,1)} V (düşüm %${fmt(du,2)})`
+  $('taps').innerHTML=rows.map(r=>`<div class="tap ${r===best?'best':Math.abs(r.v-400)>20?'out':''}"><span>Kademe ${r.n} (${r.p>0?'+':''}${fmt(r.p,1)} %)</span><b><i style="width:${clamp((r.v-360)/80*100,2,100)}%"></i></b><span class="n">${fmt(r.v,1)} V</span></div>`).join('')+`<p class="note">Çubuk 360–440 V aralığını gösterir. Kırmızı: 400 V ± %5 dışında.</p>`}
+
+// ---------- DGA ----------
+const GAS=[['H2','H₂ hidrojen',100],['CH4','CH₄ metan',120],['C2H6','C₂H₆ etan',65],['C2H4','C₂H₄ etilen',50],['C2H2','C₂H₂ asetilen',1],['CO','CO',350],['CO2','CO₂',2500]]
+const PRE={'Sağlıklı':[40,20,15,10,0,200,1800],'Kısmi deşarj':[900,60,10,1,0,250,2000],'Düşük sıcaklık T1':[50,150,120,20,0,300,2600],'Yüksek sıcaklık T3':[200,300,80,600,10,400,3000],'Düşük enerjili ark D1':[300,40,5,10,60,300,2200],'Yüksek enerjili ark D2':[500,150,30,200,250,450,2800]}
+let gas=[...PRE['Sağlıklı']]
+const ZONES={PD:['Kısmi deşarj',[150,80,200]],T1:['Isıl arıza < 300 °C',[250,200,90]],T2:['Isıl arıza 300–700 °C',[240,150,60]],T3:['Isıl arıza > 700 °C',[215,90,40]],D1:['Düşük enerjili deşarj',[90,170,220]],D2:['Yüksek enerjili deşarj',[60,110,200]],DT:['Isıl ve elektriksel karışık',[160,150,180]]}
+const DGA_LOC={PD:['hv','hvb'],T1:['lv','lvb'],T2:['core','lv'],T3:['core','tap'],D1:['tap','hv'],D2:['hv','lv','tap'],DT:['core','tap']}
+const DGA_ACT={PD:'Yalıtımda boşluk veya nem; sargı ve buşing yalıtımını, yağ nemini kontrol edin.',T1:'Hafif aşırı ısınma; yük ve soğutmayı, AG bağlantılarını kontrol edin.',T2:'Bağlantı veya çekirdekte ısınma; termal kamera ve sargı direnci ölçün.',T3:'Çekirdek kısa devresi ya da kontak ısınması; çekirdek topraklamasını ve kademe kontaklarını kontrol edin.',D1:'Kıvılcım; kademe değiştirici ve gevşek bağlantılar şüpheli.',D2:'Güç arkı; trafoyu servisten alıp iç muayene planlayın.',DT:'Karışık arıza; numuneyi tekrarlayın, eğilimi izleyin.'}
+function duval(ch4,c2h4,c2h2){if(ch4>=98)return'PD';if(c2h2<4&&c2h4<20)return'T1';if(c2h2<4&&c2h4<50)return'T2';if(c2h4>=50&&c2h2<15)return'T3';if(c2h4<23&&c2h2>=13)return'D1';if(c2h2>=13&&(c2h4<40||c2h2>=29))return'D2';return'DT'}
+$('dgaP').innerHTML=Object.keys(PRE).map(k=>`<button data-p="${k}">${k}</button>`).join('')
+$('dgaP').querySelectorAll('button').forEach(b=>b.onclick=()=>{gas=[...PRE[b.dataset.p]];$('dgaP').querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b));gasTable();dga()})
+function gasTable(){$('gas').innerHTML=GAS.map((g,i)=>`<tr><td>${g[1]}</td><td class="n"><input type="number" min="0" data-g="${i}" value="${gas[i]}" style="max-width:7em;text-align:right" aria-label="${g[1]} ppm"></td><td class="n ${gas[i]>g[2]?'fail':''}">${g[2]}</td></tr>`).join('')
+  $('gas').querySelectorAll('input').forEach(inp=>inp.oninput=()=>{gas[+inp.dataset.g]=Math.max(0,+inp.value||0);inp.closest('tr').lastElementChild.className='n '+(gas[+inp.dataset.g]>GAS[+inp.dataset.g][2]?'fail':'');dga()})}
+const tri=(w,h)=>({top:[w/2,16],right:[w-14,h-28],left:[14,h-28]})
+function dga(){const cvs=$('duval'),dpr=Math.min(2,devicePixelRatio),w=cvs.clientWidth||380,h=Math.round(w/1.08);cvs.width=w*dpr;cvs.height=h*dpr;const x=cvs.getContext('2d');x.scale(dpr,dpr)
+  const T=tri(w,h),sum=gas[1]+gas[3]+gas[4],img=x.createImageData(w*dpr,h*dpr)
+  const[ax,ay]=T.top,[bx,by]=T.right,[cx,cy]=T.left,den=(by-cy)*(ax-cx)+(cx-bx)*(ay-cy)
+  for(let py=0;py<h*dpr;py++)for(let px=0;px<w*dpr;px++){const X=px/dpr,Y=py/dpr,a=((by-cy)*(X-cx)+(cx-bx)*(Y-cy))/den,b=((cy-ay)*(X-cx)+(ax-cx)*(Y-cy))/den,c=1-a-b
+    if(a<0||b<0||c<0)continue;const z=ZONES[duval(a*100,b*100,c*100)][1],o=(py*w*dpr+px)*4;img.data[o]=z[0];img.data[o+1]=z[1];img.data[o+2]=z[2];img.data[o+3]=200}
+  x.putImageData(img,0,0);x.setTransform(dpr,0,0,dpr,0,0)
+  const ink=getComputedStyle(document.body).color;x.fillStyle=ink;x.font='600 12px Inter';x.textAlign='center';x.fillText('CH₄ %100',ax,ay-4);x.textAlign='left';x.fillText('C₂H₂ %100',4,cy+18);x.textAlign='left';x.fillText('C₂H₄ %100',bx-56,by+18)
+  const lab={PD:[0.985,0.01,0.005],T1:[0.88,0.1,0.02],T2:[0.62,0.36,0.02],T3:[0.28,0.68,0.04],D1:[0.45,0.06,0.49],D2:[0.18,0.38,0.44],DT:[0.48,0.44,0.08]}
+  x.font='600 12px Inter';x.textAlign='center';x.fillStyle='#111';for(const[k,[a,b,c]]of Object.entries(lab)){if(k==='PD')continue;x.fillText(k,a*ax+b*bx+c*cx,a*ay+b*by+c*cy+4)}
+  let fault=null,html=''
+  const over=GAS.filter((g,i)=>gas[i]>g[2]).map(g=>g[1].split(' ')[0])
+  if(sum>0){const a=gas[1]/sum,b=gas[3]/sum,c=gas[4]/sum;fault=duval(a*100,b*100,c*100);const X=a*ax+b*bx+c*cx,Y=a*ay+b*by+c*cy
+    x.beginPath();x.arc(X,Y,7,0,7);x.fillStyle='#e8251a';x.fill();x.lineWidth=2.5;x.strokeStyle='#fff';x.stroke()
+    html=`<p class="note">CH₄ %${fmt(a*100,1)} · C₂H₄ %${fmt(b*100,1)} · C₂H₂ %${fmt(c*100,1)}</p>`}
+  const quiet=!over.length
+  S.dgaFault=quiet||dry()?null:fault
+  $('dgaR').innerHTML=`<h3>${quiet?'Gazlar Durum 1 sınırlarının altında':fault?`${fault}: ${ZONES[fault][0]}`:'Üçgen için gaz yok'}</h3>`+html+
+    (quiet?`<p>Üçgendeki konum (${fault||'–'}) bilgi amaçlıdır; düşük gazlarda yorum güvenilir değildir. Eğilim için numune almaya devam edin.</p>`:`<p>Sınırı aşan gazlar: ${over.join(', ')}.</p><p><b>Öneri:</b> ${fault?DGA_ACT[fault]:'–'}</p><p class="note">Olası yerler 3B modelde kırmızı: ${fault?DGA_LOC[fault].map(k=>cc(k).n).join(', '):'–'}.</p>`)+
+    `<p class="note">Sınırlar IEEE C57.104-2008 Durum 1 içindir; 2019 sürümü yaşa ve oksijen durumuna göre farklı değerler kullanır.</p>`
+  paint()}
+
+// ---------- factory test ----------
+function test(){const m0=+$('m0').value,mk=+$('mk').value,mu=+$('mu').value,mr=+$('mr').value,tot=S.p0+S.pk,mt=m0+mk,e=eco(S.kva)
+  const dev=(m,d)=>100*(m-d)/d,ukTol=S.uk>=10?7.5:10,rTol=Math.min(0.5,S.uk/10),totOk=mt<=tot*1.1
+  const rows=[
+    ['Toplam kayıp',tot,mt,'W','≤ +%10',totOk],
+    ['Boşta kayıp P₀',S.p0,m0,'W','≤ +%15 (toplam uygunsa)',m0<=S.p0*1.15&&totOk],
+    ['Yük kaybı Pₖ',S.pk,mk,'W','≤ +%15 (toplam uygunsa)',mk<=S.pk*1.15&&totOk],
+    ['Kısa devre empedansı',S.uk,mu,'%',`± %${fmt(ukTol,1)}`,Math.abs(dev(mu,S.uk))<=ukTol],
+    ['Dönüştürme oranı',null,mr,'%',`± %${fmt(rTol,2)}`,Math.abs(mr)<=rTol]]
+  if(dry()){const pd=+$('mpd').value;rows.push(['Kısmi deşarj',null,pd,'pC','≤ 10 pC',pd<=10])}
+  if(e.limit)rows.push(['Ecodesign P₀ (beyan ≤ sınır, ölçüm ≤ beyan +%5)',e.p0,m0,'W','beyan ve ölçüm',S.p0<=e.p0&&m0<=S.p0*1.05],['Ecodesign Pₖ',e.pk,mk,'W','beyan ve ölçüm',S.pk<=e.pk&&mk<=S.pk*1.05])
+  $('tst').innerHTML=rows.map(([n,d,m,u,l,ok])=>`<tr><td>${n}</td><td class="n">${d===null?'–':fmt(d,u==='%'?2:0)}</td><td class="n">${fmt(m,u==='%'?2:0)}${u==='%'?' %':u==='pC'?' pC':''}</td><td class="n">${u==='pC'?'–':d===null?fmt(m,2)+' %':(dev(m,d)>=0?'+':'')+fmt(dev(m,d),1)+' %'}</td><td>${l}</td><td class="${ok?'pass':'fail'}">${ok?'Geçti':'Kaldı'}</td></tr>`).join('')
+  const bad=rows.filter(r=>!r[5]).length;$('tV').className='verdict '+(bad?'fail':'pass');$('tV').textContent=bad?`${bad} kontrol sınır dışında`:'Bütün kontroller tolerans içinde'}
+
+// ---------- events ----------
+const num=(id,k,f=Number)=>$(id).addEventListener('input',()=>{const v=f($(id).value);if(Number.isFinite(v)&&v>0){S[k]=v;all()}})
+$('kva').onchange=()=>{S.kva=+$('kva').value;if(!dry()&&S.kva>2500&&S.type==='hermetic'){S.type='cons';$('type').value='cons'}fillDesign();build();all()}
+$('kind').onchange=()=>{S.kind=$('kind').value;setKind();fillDesign();S.sel='hv';build();select('hv');all();dga()}
+$('fan').onchange=()=>{S.fan=$('fan').checked;build();if(!groups[S.sel])S.sel='hv';select(S.sel);all()}
+$('hv').onchange=()=>{S.hv=+$('hv').value;build();tagMats();all()}
+$('type').onchange=()=>{S.type=$('type').value;if(!dry()&&S.type==='hermetic'&&S.kva>2500){S.kva=2500;$('kva').value=2500;fillDesign()}build();if(!groups[S.sel])S.sel='hv';tagMats();select(S.sel);all()}
+num('p0','p0');num('pk','pk');num('uk','uk');num('pf','pf');num('dor','dor');num('dhr','dhr')
+$('reset').onclick=()=>{fillDesign();all()}
+$('prof').onchange=()=>{S.prof=$('prof').value;all()}
+$('peak').oninput=()=>{S.peak=+$('peak').value;all()}
+$('amb').oninput=()=>{S.amb=+$('amb').value;all()}
+$('paper').onchange=()=>{S.paper=$('paper').value;if(dry()){fillDesign()}all()}
+$('grid').oninput=()=>{S.grid=+$('grid').value;taps()}
+$('load').oninput=()=>{S.load=+$('load').value;taps()}
+$('t').oninput=()=>{S.t=+$('t').value;live();design()}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'❚❚':'▶';$('play').setAttribute('aria-label',playing?'Durdur':'Günü oynat')}
+for(const id of['m0','mk','mu','mr','mpd'])$(id).addEventListener('input',test)
+$('mFill').onclick=()=>{fillMeasured();test()}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{S.view=b.dataset.view;applyView(false);paint()})
+$('heat').onclick=()=>{S.heat=!S.heat;paint()}
+$('lbl').onclick=()=>{S.labels=!S.labels;paint()}
+new ResizeObserver(()=>{if(SIM){design();drawDay();dga()}}).observe($('effC'))
+
+// Address parameters, e.g. ?tip=kuru&kva=1600&yg=34.5&yapi=acik: another twin opens this one on its own transformer.
+const q=new URLSearchParams(location.search)
+if(['kuru','dry'].includes(q.get('tip')))S.kind='dry'
+if(+q.get('kva')>0)S.kva=+q.get('kva')
+const yg=+q.get('yg');if(yg>0&&yg<=36){if(![...$('hv').options].some(o=>+o.value===yg))$('hv').add(new Option(String(yg),String(yg)));$('hv').value=String(yg);S.hv=yg}
+const yapi={hermetik:'hermetic',depolu:'cons',muhafazali:'encl',acik:'open'}[q.get('yapi')];if(yapi)S.type=yapi
+$('kind').value=S.kind
+setKind();fillDesign();build();gasTable();select('hv');all();dga();resize();loop()
+if(matchMedia('(prefers-reduced-motion:reduce)').matches)ctl.enableDamping=false
+}
+</script>
+</body>
+</html>
