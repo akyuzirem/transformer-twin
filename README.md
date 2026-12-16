@@ -35,8 +35,8 @@ kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol 
 
 | Klasör | İçerik |
 |---|---|
-| `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri ve SWAPP arayüzlü benzetici |
-| `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, benzetim döngüsü |
+| `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri; sensörleri, sapmaları ve arızalarıyla SWAPP arayüzlü benzetici |
+| `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, ilişkili gürültü, senaryolar, benzetim döngüsü |
 | `tests` | Analitik çözüm, yakınsama, birimler, sayfa ile karşılaştırma ve SWAPP sözleşmesi testleri |
 | `docs/dogrulama` | Doğrulama raporları |
 | `notebooks` | Öğrenme defterleri: formüller elle, küçük örneklerle |
@@ -46,24 +46,30 @@ kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol 
 uv sync --group dev                                    # ortamı kur
 uv run pytest                                          # testler
 uv run ruff check .                                    # kod denetimi
-uv run python -m scripts.validate_thermal              # doğrulama raporunun sayıları
+uv run python -m scripts.validate_thermal              # 1. doğrulama raporunun sayıları
+uv run python -m scripts.validate_simulator            # 2. doğrulama raporunun sayıları
 node scripts/js-reference.mjs                          # sayfanın hesabından karşılaştırma verisi
 SWAPP_DIR=../watt2work-swapp uv run pytest tests/test_swapp_contract.py   # SWAPP koduyla karşılaştır
 uv sync --group notebook                               # defterler için
 ```
 
-Bir gün benzetmek:
+Arızalı bir dönem benzetmek:
 
 ```python
 from datetime import UTC, datetime, timedelta
-from plants.core import run
-from plants.trf import TransformerPlant
+from plants.trf import TransformerPlant, simulate
+from plants.trf.demo import demo_faults, demo_scenarios
 
 start = datetime(2026, 7, 1, tzinfo=UTC)
-plant = TransformerPlant.preset("trf-a", start)
-for sample in run(plant, start, start + timedelta(days=1), timedelta(minutes=10)):
-    message = sample.to_swapp(source="sim", epoch="deneme")  # SWAPP telemetri mesajı
+plant = TransformerPlant.preset("trf-a", start, seed=1, faults=demo_faults(start))
+r = simulate(plant, start, start + timedelta(days=12), timedelta(minutes=10), demo_scenarios(start))
+messages = [s.to_swapp(source="sim", epoch="deneme") for s in r.samples]  # SWAPP telemetrisi
+r.truth  # gerçek sıcak nokta, yaşlanma, soğutma çarpanı: cevap anahtarı
+r.labels  # arıza ve senaryo etiketleri
 ```
+
+Benzetici "gerçek dünya"dır: parametreleri ikizin bilmediği değerlerle sapar, sensörleri kusurludur.
+Telemetride yalnızca ölçülebilen üç sinyal vardır. Ayrıntı: [`docs/dogrulama/02-benzetici.md`](docs/dogrulama/02-benzetici.md).
 
 ## Doğrulama
 
