@@ -36,6 +36,7 @@ kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol 
 | Klasör | İçerik |
 |---|---|
 | `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri; sensörleri, sapmaları ve arızalarıyla SWAPP arayüzlü benzetici |
+| `twin/trf` | İkiz: telemetriyi okur, üst yağ parametrelerini kalibre eder, sıcak noktayı belirsizlik aralığıyla kestirir (numpy, scipy) |
 | `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, ilişkili gürültü, senaryolar, benzetim döngüsü |
 | `tests` | Analitik çözüm, yakınsama, birimler, sayfa ile karşılaştırma ve SWAPP sözleşmesi testleri |
 | `docs/dogrulama` | Doğrulama raporları |
@@ -48,6 +49,7 @@ uv run pytest                                          # testler
 uv run ruff check .                                    # kod denetimi
 uv run python -m scripts.validate_thermal              # 1. doğrulama raporunun sayıları
 uv run python -m scripts.validate_simulator            # 2. doğrulama raporunun sayıları
+uv run python -m scripts.validate_calibration          # 3. doğrulama raporunun sayıları (birkaç dakika)
 node scripts/js-reference.mjs                          # sayfanın hesabından karşılaştırma verisi
 SWAPP_DIR=../watt2work-swapp uv run pytest tests/test_swapp_contract.py   # SWAPP koduyla karşılaştır
 uv sync --group notebook                               # defterler için
@@ -70,6 +72,22 @@ r.labels  # arıza ve senaryo etiketleri
 
 Benzetici "gerçek dünya"dır: parametreleri ikizin bilmediği değerlerle sapar, sensörleri kusurludur.
 Telemetride yalnızca ölçülebilen üç sinyal vardır. Ayrıntı: [`docs/dogrulama/02-benzetici.md`](docs/dogrulama/02-benzetici.md).
+
+İkizi sağlıklı bir dönemle kalibre edip sıcak noktayı kestirmek (yukarıdaki arızalı dönemle kalibre
+etmek arızayı "normal" diye öğretir, bkz. 3. rapor):
+
+```python
+from twin.trf import HotSpotPrior, calibrate, estimate_hot_spot, observations
+
+plant = TransformerPlant.preset("trf-a", start, seed=1)  # arızasız
+r = simulate(plant, start, start + timedelta(days=12), timedelta(minutes=10))
+obs = observations(r.samples, plant.rating.lv_current)  # yalnızca telemetri
+cal = calibrate(obs.window(start + timedelta(days=2), start + timedelta(days=10)), plant.nominal_params)
+cal.table()  # (ad, kestirim, %90 alt, %90 üst): Δθor ve τo
+hs = estimate_hot_spot(obs, cal, HotSpotPrior())  # hs.low, hs.median, hs.high
+```
+
+Sonuçlar ve sınırları: [`docs/dogrulama/03-kalibrasyon.md`](docs/dogrulama/03-kalibrasyon.md).
 
 ## Doğrulama
 

@@ -11,6 +11,7 @@
 - SWAPP ile aynı araçlar: Python 3.12+, `uv`, `ruff` (satır 110), `pytest`.
 - `plants/trf` SWAPP'a taşınabilir kalmalı: yalnızca standart kütüphane ve `plants/core` kullanır.
   Yeni bir çalışma zamanı bağımlılığı eklemeden önce konuşun.
+- `twin/` numpy ve scipy kullanabilir; `plants/` bunları içe aktarmaz.
 - `plants/core` alanlarını değiştirmeyin; SWAPP'ın `plants/core` modülüyle aynı kalmalı
   (`tests/test_swapp_contract.py`).
 - Sinyal ve ekipman adları küçük harf ve alt çizgi (`top_oil_temperature`, `transformer-1`), birimler SI, zaman UTC.

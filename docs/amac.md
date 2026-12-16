@@ -20,7 +20,7 @@
 | Bağıl yaşlanma V | Hesaplanır (θh'den) | 0,56–1,8 kat | V her 6 K'de ikiye katlanır; θh'deki ±5 K belirsizlik 2^(±5/6) katına denk gelir |
 | Yük faktörü K | Ölçülür (akım) | ±%1 | Akım trafosu sınıfı |
 
-Bu hedefler henüz kanıtlanmış değil; gerçek ya da gerçekçi ölçüme karşı 5. adımda sınanacak.
+Bu hedefler benzeticiye karşı sınandı ([3. doğrulama raporu](dogrulama/03-kalibrasyon.md)): kalibrasyondan sonra üst yağda en büyük hata 0,68 K, sıcak noktada 4,2 K. Gerçek ölçüme karşı henüz sınanmadı.
 Yaşlanmadaki geniş aralık modelin bir kusuru değil, üstel bağıntının doğal sonucu: kararlar tek bir
 sayıya değil bir aralığa dayanmalı.
 
@@ -85,7 +85,7 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 | 2 | Sinyal kataloğu | Tamam: telemetride yalnızca ölçülen üç sinyal (`TransformerPlant.catalog`) |
 | 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Tamam; sensör ve arıza değerleri araştırma sonuçlarıyla güncellenecek |
 | 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | |
-| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | Tasarım koşulları 2. doğrulama raporunda |
+| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | İlk yarı tamam: en küçük kareler kalibrasyonu ve sıcak nokta aralığı (3. rapor); Kalman filtresi bekliyor |
 | 6 | Fizik + ML: yalnızca modelin açıklayamadığı fark üzerinde | |
 | 7 | Şebeke ve EMS: GES, BESS ve trafo birlikte (pandapower, Pyomo) | |
 | 8 | RL, MPC ile karşılaştırmalı | |

@@ -59,7 +59,9 @@ class Realism:
     p0_actual: tuple[float, float] = (0.85, 1.0)
     pk_actual: tuple[float, float] = (0.90, 1.0)
     winding: str = "copper"
-    resistance_correction: bool = True  # yük kaybı sargı sıcaklığıyla artar (standart modelde yok)
+    resistance_correction: bool = True  # yük kaybı sargı sıcaklığıyla değişir (standart modelde yok)
+    # Anma yük kaybının kaçak ve girdap kayıplarından oluşan payı; bu pay ısındıkça azalır
+    stray_fraction: tuple[float, float] = (0.05, 0.15)
     # Yükün profil etrafındaki bağıl dalgalanması ve havanın günlük biçimden sapması (10 dk'da)
     load_sigma: float = 0.04
     load_phi: float = 0.9
@@ -164,6 +166,8 @@ class TransformerPlant:
             self.current_sensor = CurrentSensor.make(
                 rng, rating.lv_current, r.ratio_error, r.current_noise, resolution=r.current_resolution
             )
+        # Seçilen değerlerin sırası korunur: önceki tohumların dünyası değişmesin diye en sonda çekilir.
+        self.stray_fraction = rng.uniform(*realism.stray_fraction) if realism else 0.0
         self.now = start
         self.K, self.theta_a = self._inputs(start, 0.0)
         self.thermal = OilThermal.steady(self.true_params, self.K, self.theta_a)
@@ -199,16 +203,23 @@ class TransformerPlant:
         return m
 
     def _effective_load(self, K: float) -> float:
-        """Yük kaybı sargı direnciyle artar: K²R terimi (T + θw)/(T + 75) katına çıkar.
+        """Yük kaybı sargı sıcaklığıyla değişir (IEC 60076-1'deki sıcaklık düzeltmesi).
 
-        Bu, kayıpları K·√c akımındaki kayıplara eşdeğer kılar; hem yağ hem sargı terimine aynı yoldan girer.
-        Ortalama sargı sıcaklığı θw, üst yağ ile sıcak noktanın ortalaması olarak yaklaşıklanır.
+        Anma yük kaybı 75 °C'de verilir ve iki kısımdır: direnç kaybı (I²R) sıcaklıkla artar,
+        kaçak ve girdap kayıpları azalır:
+
+            c = (1 − a)·(T + θw)/(T + 75) + a·(T + 75)/(T + θw)
+
+        Bu, kayıpları K·√c akımındaki kayıplara eşdeğer kılar; hem yağ hem sargı terimine aynı yoldan
+        girer. Ortalama sargı sıcaklığı θw, üst yağ ile sıcak noktanın ortalaması olarak yaklaşıklanır.
         """
         if self.realism is None or not self.realism.resistance_correction:
             return K
         T = RESISTANCE_T[self.realism.winding]
         theta_w = (self.thermal.theta_o + self.thermal.theta_h) / 2
-        return K * math.sqrt((T + theta_w) / (T + REFERENCE_C))
+        ratio = (T + theta_w) / (T + REFERENCE_C)
+        a = self.stray_fraction
+        return K * math.sqrt((1 - a) * ratio + a / ratio)
 
     def step(self, at: datetime, dt: float) -> list[Sample]:
         """Durumu son kalınan andan `at` anına getirir ve o anın okumalarını döndürür.
