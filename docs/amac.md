@@ -57,8 +57,11 @@ Bilimsel olarak iki ayrı parça vardır:
    kestirir ve karar üretir.
 
 İkiz, ürettiği veriyi kendi modeliyle ürettiği bir benzeticiyle sınanırsa her zaman "mükemmel" çıkar.
-Bu döngüsel hatadan kaçınmak için iki parça ayrı tutulur. **Bu ilk sürümde ikisi henüz aynı modeli
-kullanıyor**; ayrım 3. adımda kurulacak.
+Bu döngüsel hatadan kaçınmak için iki parça ayrı tutulur. Benzeticinin ikizden farkları
+`docs/dogrulama/02-benzetici.md` içinde listelidir.
+
+Telemetride yalnızca sahada ölçülebilenler vardır: hava sıcaklığı, AG akımı, üst yağ sıcaklığı. Sıcak nokta
+ve yaşlanmanın gerçek değerleri, arıza etiketleri gibi yalnızca değerlendirme için tutulur.
 
 ## SWAPP uyumu
 
@@ -79,10 +82,10 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 |---|---|---|
 | 0 | Amaç belgesi | Bu belge |
 | 1 | Fiziği doğrulama | İlk paket: analitik çözüm ve sayfa ile karşılaştırma tamam; standart örneği bekliyor |
-| 2 | Sinyal kataloğu | İlk sürüm (`TransformerPlant.catalog`) |
-| 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Sırada |
+| 2 | Sinyal kataloğu | Tamam: telemetride yalnızca ölçülen üç sinyal (`TransformerPlant.catalog`) |
+| 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Tamam; sensör ve arıza değerleri araştırma sonuçlarıyla güncellenecek |
 | 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | |
-| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | |
+| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | Tasarım koşulları 2. doğrulama raporunda |
 | 6 | Fizik + ML: yalnızca modelin açıklayamadığı fark üzerinde | |
 | 7 | Şebeke ve EMS: GES, BESS ve trafo birlikte (pandapower, Pyomo) | |
 | 8 | RL, MPC ile karşılaştırmalı | |

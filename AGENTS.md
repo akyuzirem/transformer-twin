@@ -17,3 +17,7 @@
 - Her fizik değişikliği bir referansla doğrulanır (analitik çözüm, standart örneği ya da bağımsız
   kütüphane) ve sonucu `docs/dogrulama/` altına yazılır.
 - `index.html` içindeki ısıl hesap değişirse `node scripts/js-reference.mjs` ile karşılaştırma verisini yenileyin.
+- Benzetici "gerçek dünya"dır, ikiz değildir. İkiz yalnızca telemetriyi görür; cevap anahtarını
+  (`Run.truth`, `Run.labels`, `true_params`) asla girdi olarak kullanmaz, yalnızca değerlendirmede kullanır.
+- Benzeticiye eklenen her gerçek dünya farkı, değeri ve dayanağıyla `docs/dogrulama/02-benzetici.md`
+  içindeki tabloya yazılır.
