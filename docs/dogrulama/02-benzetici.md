@@ -15,7 +15,7 @@ Bu yüzden benzetici, ikizin **bilmediği** bir trafoyu oynar. İkiz yalnızca b
 |---|---|---|---|
 | Isıl parametreler anma değerinden sapar | Δθor, Hgr, τo, τw tohumla çekilir | ±%10, ±%15, ±%20, ±%25 (düzgün) | Varsayım. Δθor ve Hgr'nin gerçeği ısınma deneyinden gelir |
 | Gerçek kayıplar beyan edilen azami değerin altında | P0 ve Pk tohumla çekilir | Beyanın %85–100'ü ve %90–100'ü | Varsayım. Ecodesign değerleri üst sınırdır |
-| Yük kaybı sargı sıcaklığıyla artar | K²R terimi (T + θw)/(T + 75) katı | Bakır T = 235, alüminyum 225 | IEC 60076-1: kayıpların 75 °C referansı ve direnç düzeltmesi |
+| Yük kaybı sargı sıcaklığıyla değişir | Direnç kaybı (T + θw)/(T + 75) katı artar, kaçak kayıplar aynı oranda azalır | Bakır T = 235, alüminyum 225; kaçak kayıp payı %5–15 (tohumla) | IEC 60076-1: kayıpların 75 °C referansı ve sıcaklık düzeltmesi; pay varsayım |
 | Yük profil etrafında dalgalanır | Bağıl AR(1) | σ = %4, 10 dk'da ilinti 0,9 | Varsayım |
 | Hava günlük biçimden sapar | AR(1) | σ = 1,5 K, 10 dk'da ilinti 0,98 | Varsayım |
 | Sıcaklık sensörü (PT100) | Bant içindeki yeri sabit, gürültü, çözünürlük | B sınıfı ±(0,3 + 0,005·\|t\|) °C; gürültü 0,1 K; 0,1 °C | IEC 60751 toleransları; gürültü ve çözünürlük varsayım (araştırma 1) |
@@ -26,10 +26,10 @@ Bant sınırı yaklaşık üç standart sapma sayılır. Böylece aynı sensör 
 şaşar.
 
 **Standart modelde olmayan fizik.** IEC 60076-7 modeli yük kaybını sabit kabul eder. Gerçekte sargı
-direnci sıcaklıkla artar, yük kaybı da onunla birlikte artar. Benzetici bunu, K akımını K·√c akımına
+direnci sıcaklıkla artar ve direnç kaybı onunla birlikte artar; kaçak ve girdap kayıpları ise azalır. Benzetici bunu, K akımını K·√c akımına
 eşdeğer sayarak hem yağ hem sargı terimine uygular. Ortalama sargı sıcaklığı θw için üst yağ ile sıcak
-noktanın ortalaması alınır; bu bir yaklaşıklamadır. Girdap ve kaçak kayıplarının sıcaklıkla azalması
-modelde yok.
+noktanın ortalaması alınır; bu bir yaklaşıklamadır. 5. adımda ikize de direnç düzeltmesi eklendi, ama
+kaçak kayıp ayrımı yalnızca benzeticide var: model farkı korunuyor.
 
 ## Telemetri ve cevap anahtarı
 
@@ -90,25 +90,25 @@ tahmin eder. Her tohum, aynı tipte ama farklı bir trafodur. Süre 30 gün, ilk
 
 | Tohum | Δθor gerçek/anma | Hgr gerçek/anma | R gerçek/anma | Üst yağ farkı ort. (K) | std (K) | en büyük (K) | Sıcak nokta hatası ort. (K) | en büyük (K) |
 |---|---|---|---|---|---|---|---|---|
-| 0 | 0,984 | 0,928 | 0,999 | −1,56 | 0,54 | 2,75 | −2,64 | 5,26 |
-| 1 | 1,053 | 0,927 | 1,132 | +0,16 | 0,88 | 3,03 | −0,78 | 3,18 |
-| 2 | 0,911 | 0,875 | 1,001 | −3,42 | 1,26 | 6,84 | −5,12 | 10,96 |
-| 3 | 0,974 | 1,031 | 1,078 | −1,80 | 0,70 | 3,37 | −1,85 | 3,39 |
-| 4 | 0,979 | 0,896 | 1,028 | −1,44 | 0,90 | 3,11 | −2,88 | 4,91 |
-| 5 | 1,059 | 1,133 | 1,033 | +0,89 | 1,02 | 3,29 | +2,00 | 6,34 |
-| 6 | 0,997 | 0,928 | 1,014 | −0,68 | 1,24 | 3,55 | −2,10 | 4,21 |
-| 7 | 1,030 | 0,872 | 1,018 | −0,08 | 0,70 | 1,93 | −1,85 | 4,92 |
-| 8 | 0,925 | 1,061 | 1,127 | −3,12 | 0,57 | 4,38 | −3,02 | 4,56 |
-| 9 | 0,928 | 1,110 | 1,019 | −2,73 | 0,77 | 4,45 | −2,02 | 4,35 |
+| 0 | 0,984 | 0,928 | 0,999 | −1,33 | 0,47 | 2,49 | −2,31 | 5,11 |
+| 1 | 1,053 | 0,927 | 1,132 | +0,35 | 0,80 | 3,16 | −0,53 | 3,02 |
+| 2 | 0,911 | 0,875 | 1,001 | −3,17 | 1,22 | 6,50 | −4,78 | 10,19 |
+| 3 | 0,974 | 1,031 | 1,078 | −1,60 | 0,66 | 3,16 | −1,54 | 3,01 |
+| 4 | 0,979 | 0,896 | 1,028 | −1,31 | 0,85 | 2,89 | −2,70 | 4,59 |
+| 5 | 1,059 | 1,133 | 1,033 | +1,07 | 0,96 | 3,53 | +2,28 | 7,32 |
+| 6 | 0,997 | 0,928 | 1,014 | −0,53 | 1,15 | 3,36 | −1,87 | 3,69 |
+| 7 | 1,030 | 0,872 | 1,018 | +0,05 | 0,68 | 2,17 | −1,67 | 4,74 |
+| 8 | 0,925 | 1,061 | 1,127 | −3,01 | 0,57 | 4,41 | −2,86 | 4,41 |
+| 9 | 0,928 | 1,110 | 1,019 | −2,54 | 0,76 | 4,32 | −1,71 | 4,00 |
 
 ### Soğutma arızasının izi (gösterim senaryosu, tohum 1)
 
 | Dönem | Üst yağ farkı ort. (K) | std (K) |
 |---|---|---|
-| Arızasız (2.–3. gün) | +0,26 | 0,84 |
-| Arıza tam etkide (5.–7. gün) | +3,15 | 1,41 |
+| Arızasız (2.–3. gün) | +0,56 | 0,86 |
+| Arıza tam etkide (5.–7. gün) | +3,31 | 1,24 |
 
-Kayma +2,89 K; arızasız dönemin standart sapmasının 3,4 katı. Aşırı yükten sonraki 6 saat iki dönemin
+Kayma +2,75 K; arızasız dönemin standart sapmasının 3,2 katı. Aşırı yükten sonraki 6 saat iki dönemin
 dışında tutuldu.
 
 ### Arızasız artığın kaynakları (tohum 1, 3 gün, 2. gün akşamı 3 saat %135 yük)
@@ -118,24 +118,24 @@ Benzeticinin sargı direnci etkisi de açılıp kapatıldı (`Realism.resistance
 
 | İkizin parametreleri | Sargı direnci etkisi | Artık ort. (K) | std (K) | Aşırı yükte en büyük (K) |
 |---|---|---|---|---|
-| gerçek | yok | −0,20 | 0,47 | −2,24 |
-| gerçek | var | −0,66 | 1,21 | +4,26 |
-| anma | yok | +1,06 | 0,72 | +4,12 |
-| anma | var | +0,61 | 1,61 | +7,32 |
+| gerçek | yok | −0,17 | 0,40 | −1,90 |
+| gerçek | var | −0,59 | 0,90 | +2,79 |
+| anma | yok | +1,18 | 0,67 | +3,80 |
+| anma | var | +0,75 | 1,27 | +5,80 |
 
 ## Bulgular
 
 ### Bulgu 1: Kalibrasyon olmadan ikiz hedef doğruluğu tutturamıyor
 
-Üst yağdaki ortalama sapma tohuma göre −3,4 ile +0,9 K arasında değişiyor. Hedef ±2 K idi. Sapma en çok
-Δθor'un gerçek değeriyle birlikte değişiyor: Δθor anmanın %91'i olan tohum 2'de −3,4 K, %106'sı olan
-tohum 5'te +0,9 K.
+Üst yağdaki ortalama sapma tohuma göre −3,2 ile +1,1 K arasında değişiyor. Hedef ±2 K idi. Sapma en çok
+Δθor'un gerçek değeriyle birlikte değişiyor: Δθor anmanın %91'i olan tohum 2'de −3,2 K, %106'sı olan
+tohum 5'te +1,1 K.
 
 Ortalamanın çoğu tohumda eksi olmasının iki nedeni var:
 - Normal yükte sargı 75 °C'nin altında kalıyor; bu yüzden gerçek yük kaybı beyan edilenden az.
 - Sensörün sabit hatası da sapmaya ekleniyor.
 
-Sıcak noktadaki en büyük hata 11 K. Hedef ±5 K idi.
+Sıcak noktadaki en büyük hata 10 K. Hedef ±5 K idi.
 
 ### Bulgu 2: Sıcak nokta parametreleri üst yağ ölçümünden öğrenilemiyor (gözlenebilirlik)
 
@@ -152,33 +152,36 @@ açıkça göstermesi gerekiyor.
 
 ### Bulgu 3: Arıza izi, kalibre edilmemiş ikizin kendi hatası kadar büyük
 
-Soğutma arızasının izi 2,9 K. Kalibre edilmemiş ikizin trafodan trafoya değişen ortalama hatası ise
-−3,4 ile +0,9 K arasında. Bu yüzden sabit bir eşik, kalibrasyon yapılmadan arızayı parametre hatasından
+Soğutma arızasının izi 2,75 K. Kalibre edilmemiş ikizin trafodan trafoya değişen ortalama hatası ise
+−3,2 ile +1,1 K arasında. Bu yüzden sabit bir eşik, kalibrasyon yapılmadan arızayı parametre hatasından
 ayıramaz.
 
 İki şey gerekiyor:
 1. Kalibrasyon sağlıklı bir dönemde yapılmalı.
 2. Yavaş gelişen bir arıza, sürekli yeniden yapılan bir kalibrasyonun içinde emilip kaybolmamalı.
 
-Bu iki nokta 5. ve 6. adımın tasarım koşulu.
+Bu iki nokta 5. ve 6. adımın tasarım koşulu. *5. adımda sağlıklı dönemde kalibre edilen ikizde aynı arıza,
+artığın olağan saçılmasının 24 katı bir iz bırakıyor (`docs/dogrulama/03-kalibrasyon.md`).*
 
 ### Bulgu 4: Arızasız artığın da yapısı var; bir kısmını kalibrasyon gideremez
 
-Arıza yokken de artık her akşam tepesinde yükseliyor, aşırı yükte 7 K'e çıkıyor. İlk tahminim bunun
+Arıza yokken de artık her akşam tepesinde yükseliyor, aşırı yükte 6 K'e çıkıyor. İlk tahminim bunun
 yalnızca sargı direncinden geldiğiydi. Etkiler tek tek açılıp kapatılınca üç kaynak ortaya çıktı:
 
 1. **Parametre farkı.** Anma ile gerçek parametreler farklı olunca artık yükle birlikte değişiyor
-   (std 0,72 K, aşırı yükte +4,1 K). Kalibrasyon bunu giderebilir.
+   (std 0,67 K, aşırı yükte +3,8 K). Kalibrasyon bunu giderebilir.
 2. **Sargı direncinin sıcaklıkla artması.** Bu, standart modelde olmayan bir fizik. İkiz gerçek
-   parametreleri bilse bile artık büyüyor (std 0,47'den 1,21 K'e, aşırı yükte +4,3 K). Sabit parametreleri
+   parametreleri bilse bile artık büyüyor (std 0,40'tan 0,90 K'e, aşırı yükte +2,8 K). Sabit parametreleri
    ayarlamak bunu gideremez.
 3. **Örnekleme.** İkiz akımı 10 dakikada bir görüyor ve arada sabit tutuyor. Her şeyi bilen ikizde bile
-   ani yük basamağında 2,2 K'lik geçici fark kalıyor.
+   ani yük basamağında 1,9 K'lik geçici fark kalıyor.
 
 **Sonuç (5. adım için):**
 - İkizin modeline yük kaybının sıcaklıkla değişimi eklenmeli. Bu bilinen bir fizik; IEC 60076-1'deki
-  direnç düzeltmesi.
-- Akım, 10 dakikalık ortalama olarak alınmalı ya da daha sık örneklenmeli.
+  direnç düzeltmesi. *5. adımda yapıldı (`twin/trf/model.py`).*
+- Akım, 10 dakikalık ortalama olarak alınmalı ya da daha sık örneklenmeli. *5. adımda ikiz, ölçümler
+  arasında akımı ve havayı doğrusal ara değerliyor; ortalama ya da sık örnekleme SWAPP'a bağlanınca
+  yeniden ele alınacak.*
 - Artığa bakan bir tespit kuralı ya da ML modeli, yükle değişen bu yapıyı arıza sanmamalı.
   Aynı zamanda yük, artığı açıklayan girdilerden biri olmalı.
 
