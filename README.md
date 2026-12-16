@@ -28,6 +28,45 @@ Adrese parametre eklenirse ikiz o trafoyla açılır:
 
 Örnek: `index.html?tip=kuru&kva=1600&yg=34.5&yapi=muhafazali`
 
+## Python modeli ve benzetici
+
+Sayfanın yanında, fiziğin test edilmiş bir Python sürümü de var. Amaç, ikizi ölçümle besleyip
+kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol haritası: [`docs/amac.md`](docs/amac.md).
+
+| Klasör | İçerik |
+|---|---|
+| `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri ve SWAPP arayüzlü benzetici |
+| `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, benzetim döngüsü |
+| `tests` | Analitik çözüm, yakınsama, birimler, sayfa ile karşılaştırma ve SWAPP sözleşmesi testleri |
+| `docs/dogrulama` | Doğrulama raporları |
+| `notebooks` | Öğrenme defterleri: formüller elle, küçük örneklerle |
+| `scripts` | Sayfadan karşılaştırma verisi üretme, doğrulama sayıları ve defteri yeniden kurma |
+
+```sh
+uv sync --group dev                                    # ortamı kur
+uv run pytest                                          # testler
+uv run ruff check .                                    # kod denetimi
+uv run python -m scripts.validate_thermal              # doğrulama raporunun sayıları
+node scripts/js-reference.mjs                          # sayfanın hesabından karşılaştırma verisi
+SWAPP_DIR=../watt2work-swapp uv run pytest tests/test_swapp_contract.py   # SWAPP koduyla karşılaştır
+uv sync --group notebook                               # defterler için
+```
+
+Bir gün benzetmek:
+
+```python
+from datetime import UTC, datetime, timedelta
+from plants.core import run
+from plants.trf import TransformerPlant
+
+start = datetime(2026, 7, 1, tzinfo=UTC)
+plant = TransformerPlant.preset("trf-a", start)
+for sample in run(plant, start, start + timedelta(days=1), timedelta(minutes=10)):
+    message = sample.to_swapp(source="sim", epoch="deneme")  # SWAPP telemetri mesajı
+```
+
 ## Doğrulama
 
 Kayıp tabloları, ısıl katsayılar, toleranslar ve DGA sınırları standartların önerilerine dayanan başlangıç değerleridir. Tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.
+
+Python ısıl modelinin neyle, nasıl doğrulandığı ve sayfa ile arasındaki bilinen fark: [`docs/dogrulama/01-termal-model.md`](docs/dogrulama/01-termal-model.md).
