@@ -36,7 +36,7 @@ kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol 
 | Klasör | İçerik |
 |---|---|
 | `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri; sensörleri, sapmaları ve arızalarıyla SWAPP arayüzlü benzetici |
-| `twin/trf` | İkiz: telemetriyi okur, üst yağ parametrelerini kalibre eder, sıcak noktayı belirsizlik aralığıyla kestirir (numpy, scipy) |
+| `twin/trf` | İkiz: telemetriyi okur, üst yağ parametrelerini kalibre eder, Kalman filtresiyle durumu izler ve "soğutma mı, sensör mü?" sorusunu tartar, sıcak noktayı belirsizlik aralığıyla kestirir (numpy, scipy) |
 | `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, ilişkili gürültü, senaryolar, benzetim döngüsü |
 | `tests` | Analitik çözüm, yakınsama, birimler, sayfa ile karşılaştırma ve SWAPP sözleşmesi testleri |
 | `docs/dogrulama` | Doğrulama raporları |
@@ -50,6 +50,7 @@ uv run ruff check .                                    # kod denetimi
 uv run python -m scripts.validate_thermal              # 1. doğrulama raporunun sayıları
 uv run python -m scripts.validate_simulator            # 2. doğrulama raporunun sayıları
 uv run python -m scripts.validate_calibration          # 3. doğrulama raporunun sayıları (birkaç dakika)
+uv run python -m scripts.validate_kalman               # 4. doğrulama raporunun sayıları (yaklaşık 10 dakika)
 node scripts/js-reference.mjs                          # sayfanın hesabından karşılaştırma verisi
 SWAPP_DIR=../watt2work-swapp uv run pytest tests/test_swapp_contract.py   # SWAPP koduyla karşılaştır
 uv sync --group notebook                               # defterler için
@@ -88,6 +89,23 @@ hs = estimate_hot_spot(obs, cal, HotSpotPrior())  # hs.low, hs.median, hs.high
 ```
 
 Sonuçlar ve sınırları: [`docs/dogrulama/03-kalibrasyon.md`](docs/dogrulama/03-kalibrasyon.md).
+
+Kalibrasyondan sonra Kalman filtresiyle izlemek: her ölçümde üst yağı günceller, soğutma ve sensör
+açıklamalarını yarıştırır.
+
+```python
+from twin.trf import HYPOTHESES, KalmanTuning, log_likelihood, run_filter, tune_oil_noise
+
+train = obs.window(start + timedelta(days=2), start + timedelta(days=10))
+q = tune_oil_noise(cal.model, train)  # model hatası, sağlıklı veride NIS = 1 olacak biçimde
+kf = run_filter(cal.model, obs, KalmanTuning(oil_per_day=q))  # kf.top_oil, kf.top_oil_std, kf.nis
+scores = {
+    name: log_likelihood(run_filter(cal.model, obs, KalmanTuning(**{**t.__dict__, "oil_per_day": q}))).sum()
+    for name, t in HYPOTHESES.items()
+}  # sağlıklı / soğutma / sensör: veriyi hangisi daha iyi açıklıyor?
+```
+
+Sonuçlar ve sınırları: [`docs/dogrulama/04-kalman.md`](docs/dogrulama/04-kalman.md).
 
 ## Doğrulama
 

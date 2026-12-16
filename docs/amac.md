@@ -85,7 +85,7 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 | 2 | Sinyal kataloğu | Tamam: telemetride yalnızca ölçülen üç sinyal (`TransformerPlant.catalog`) |
 | 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Tamam; sensör ve arıza değerleri araştırma sonuçlarıyla güncellenecek |
 | 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | |
-| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | İlk yarı tamam: en küçük kareler kalibrasyonu ve sıcak nokta aralığı (3. rapor); Kalman filtresi bekliyor |
+| 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | Tamam: en küçük kareler kalibrasyonu ve sıcak nokta aralığı (3. rapor); Kalman filtresi, "soğutma mı, sensör mü?" ayrımı ve veri kesintisi (4. rapor) |
 | 6 | Fizik + ML: yalnızca modelin açıklayamadığı fark üzerinde | |
 | 7 | Şebeke ve EMS: GES, BESS ve trafo birlikte (pandapower, Pyomo) | |
 | 8 | RL, MPC ile karşılaştırmalı | |
