@@ -306,14 +306,16 @@ function simulate(peak){
   if(dry())return simDry(peak)
   const p=thermalDefaults(S.kva),R=S.pk/S.p0,{x,y,k11,k21,k22,to,tw}=p,dor=S.dor,dhr=S.dhr
   const K=i=>peak/100*shape(S.prof,i/60)
-  let k0=K(0),o=((1+k0*k0*R)/(1+R))**x*dor,h1=k21*dhr*k0**y,h2=(k21-1)*dhr*k0**y
+  // o: üst yağ sıcaklığı (°C). Ortam denklemin içinde: yağ havadaki değişimi k11·τo gecikmesiyle izler (IEC 60076-7).
+  let k0=K(0),o=ambient(0)+((1+k0*k0*R)/(1+R))**x*dor,h1=k21*dhr*k0**y,h2=(k21-1)*dhr*k0**y
   const out={K:[],a:[],o:[],h:[],V:[]}
   for(let d=0;d<3;d++)for(let i=0;i<1440;i++){
     const k=K(i)
-    o+=1/(k11*to)*(((1+k*k*R)/(1+R))**x*dor-o)
+    const a=ambient(i)
+    o+=1/(k11*to)*(((1+k*k*R)/(1+R))**x*dor-(o-a))
     h1+=1/(k22*tw)*(k21*dhr*k**y-h1)
     h2+=1/(to/k22)*((k21-1)*dhr*k**y-h2)
-    if(d===2){const a=ambient(i),th=a+o+h1-h2;out.K.push(k);out.a.push(a);out.o.push(a+o);out.h.push(th);out.V.push(aging(th))}}
+    if(d===2){const th=o+h1-h2;out.K.push(k);out.a.push(a);out.o.push(o);out.h.push(th);out.V.push(aging(th))}}
   return finishSim(out)}
 function finishSim(out){out.maxH=Math.max(...out.h);out.maxO=Math.max(...out.o);out.maxK=Math.max(...out.K)
   out.L=out.V.reduce((s,v)=>s+v,0)/60

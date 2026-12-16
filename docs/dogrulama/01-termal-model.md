@@ -14,7 +14,7 @@
 | Yaşlanma bağıntıları | 98 °C'de V = 1, her 6 K'de iki kat; iyileştirilmiş kâğıtta 110 °C'de V = 1 |
 | Birimler (`pint`) | Anma akımı, kayıp oranı ve Euler katsayısı tutarlı |
 | Sayfa ile karşılaştırma, sabit ortam | Aynı sonuç (fark 5×10⁻⁷ K, yuvarlama) |
-| Sayfa ile karşılaştırma, değişen ortam | **Fark var:** 3 K'e kadar, ömür kaybında %12–20 (Bulgu 1) |
+| Sayfa ile karşılaştırma, değişen ortam | İlk karşılaştırmada 3 K'e kadar fark çıktı (Bulgu 1); sayfa düzeltildi, artık aynı |
 | SWAPP sözleşmesi | Mesaj ve katalog alanları SWAPP'ın koduyla aynı |
 | IEC 60076-7 örnek hesabı | **Yapılmadı:** standart metni gerekiyor |
 
@@ -64,7 +64,9 @@ aynı üç günlük döngüyü çalıştırır; üçüncü gün karşılaştır�
 Kalan fark, karşılaştırma dosyasındaki 10⁻⁶'lık yuvarlamadır. Dağıtım ve orta güç katsayılarının ikisi de,
 iki kâğıt türü de kapsanıyor.
 
-### Günlük ortam salınımı (±5 K)
+### Günlük ortam salınımı (±5 K), sayfa düzeltilmeden önce
+
+Düzeltmeden sonra bu durumlar da sabit ortamdaki gibi 10⁻⁶ K içinde aynı; aşağıdaki tablo bulgunun kaydıdır.
 
 | Durum | En büyük fark, üst yağ (K) | En büyük fark, sıcak nokta (K) | Sayfa θh max (°C) | Python θh max (°C) | Sayfa ömür kaybı (sa/gün) | Python ömür kaybı (sa/gün) | Fark (%) |
 |---|---|---|---|---|---|---|---|
@@ -73,7 +75,7 @@ iki kâğıt türü de kapsanıyor.
 
 ## Bulgular
 
-### Bulgu 1: Sayfa, ortamdaki değişimi üst yağa gecikmesiz geçiriyor
+### Bulgu 1: Sayfa, ortamdaki değişimi üst yağa gecikmesiz geçiriyordu (düzeltildi)
 
 IEC 60076-7'de ortam sıcaklığı üst yağ denkleminin içindedir:
 
@@ -91,9 +93,12 @@ yağa anında geçiyor.
   geçiriyor, standart modelde ise yağ havanın birkaç saat gerisinden geliyor.
 - **Sabit ortamda** iki yaklaşım aynı; fark yalnızca ortam değiştiğinde ortaya çıkıyor.
 
-Python modeli standarda uyuyor. **Öneri:** sayfadaki hesap da standart biçime getirilmeli (ayrı bir PR).
-O zaman `tests/test_page_parity.py` içindeki "bilinen fark" testi, sabit ortamdaki gibi birebir
-karşılaştırmaya çevrilir.
+Python modeli standarda uyuyor. Sayfadaki `simulate()` da standart biçime getirildi: üst yağ artık
+mutlak sıcaklık olarak hesaplanıyor ve ortam denklemin içinde. `tests/test_page_parity.py` bütün
+durumları birebir karşılaştırıyor.
+
+**Açık kalan:** kuru tipteki `simDry()` aynı yapıda; sargı artışını ortamdan bağımsız hesaplayıp ortamı
+sonradan ekliyor. Kuru tipin Python modeli ve doğrulaması yazılınca birlikte düzeltilecek.
 
 ### Bulgu 2: Benzeticinin sonucu rapor aralığına bağlı değil
 
