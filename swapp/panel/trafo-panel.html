@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trafo ikizi paneli</title>
+<!--
+  SWAPP paketi: trafo ikizinin paneli. SWAPP'ın Artifact ölçüm köprüsüyle (swapp:series:query) yalnızca
+  kendi ekipmanlarının (transformer-1, ambient-1) son ölçümlerini okur. Dış kaynak yüklemez; SWAPP'ın
+  içerik güvenliği politikası buna izin vermez. SWAPP dışında açılırsa veri köprüsü yoktur; varsa
+  gömülü önizleme verisini (window.TRAFO_SNAPSHOT) gösterir.
+-->
+<style>
+:root{
+  --bg:#0B1220;--surface:#111A2E;--line:#1F2A44;--text:#E5ECF6;--muted:#94A3B8;--soft:#CBD5E1;
+  --blue:#3B82F6;--oil:#E2E8F0;--hot:#FB923C;--hot-fill:rgba(251,146,60,.25);--ok:#86EFAC;--ok-bg:#0F2A1E;
+  --warn:#FCD34D;--warn-bg:#2A230F;--bad:#FCA5A5;--bad-bg:#2A1215;--bar:#1E293B;
+}
+[data-theme=light]{
+  --bg:#F6F8FB;--surface:#FFFFFF;--line:#DCE3EC;--text:#0F172A;--muted:#5B6B80;--soft:#334155;
+  --blue:#2563EB;--oil:#334155;--hot:#C2410C;--hot-fill:rgba(234,88,12,.18);--ok:#166534;--ok-bg:#DCFCE7;
+  --warn:#854D0E;--warn-bg:#FEF3C7;--bad:#991B1B;--bad-bg:#FEE2E2;--bar:#E2E8F0;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 24px;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--surface)}
+h1{margin:0;font-size:18px;font-weight:650}
+h2{margin:0;font-size:16px;font-weight:650}
+.muted{color:var(--muted);font-size:13px}
+.pill{padding:4px 10px;border-radius:999px;font-size:13px;border:1px solid var(--line);color:var(--soft)}
+.pill.ok{background:var(--ok-bg);color:var(--ok);border-color:transparent}
+.pill.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+main{max-width:1320px;margin:0 auto;padding:18px 24px 32px;display:flex;flex-direction:column;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.big{font-size:32px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}
+.big small{font-size:15px;color:var(--muted);font-weight:400}
+.hot .big{color:var(--hot)}
+.row{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,1fr);gap:16px}
+@media (max-width:900px){.row{grid-template-columns:1fr}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft)}
+.legend i{display:inline-block;width:18px;height:3px;margin-right:6px;vertical-align:middle}
+svg text{fill:var(--muted);font-size:12px}
+.verdict{font-size:22px;font-weight:650;margin:6px 0 2px}
+.bar{height:10px;border-radius:6px;background:var(--bar);position:relative;overflow:hidden}
+.bar span{position:absolute;inset:0 auto 0 0;border-radius:6px}
+.bar .limit{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text)}
+.kv{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:14px;margin-top:12px}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--muted);font-weight:500}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted);margin-top:10px}
+#empty{padding:40px;text-align:center;color:var(--muted)}
+.value-line{font-size:14px;font-weight:600;margin:2px 0 6px}
+.scale{position:relative;height:18px;font-size:12px}
+.scale span{position:absolute;top:2px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 data-t="title">Trafo ikizi</h1>
+    <div class="muted"><span id="equipment">transformer-1</span> · <span data-t="spec">1000 kVA, ONAN, yağlı · sentetik veri</span></div>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+    <span id="link" class="pill">SWAPP bağlantısı bekleniyor</span>
+    <span id="fresh" class="pill"></span>
+  </div>
+</header>
+<main>
+  <div id="empty" hidden></div>
+  <section class="cards" aria-label="Anlık değerler" data-tl="now">
+    <div class="card"><div class="muted" data-t="load">Yük</div><div class="big" id="k-load">–</div><div class="muted" id="k-load-a"></div></div>
+    <div class="card"><div class="muted" data-t="oil">Üst yağ</div><div class="big" id="k-oil">–</div><div class="muted" id="k-oil-twin"></div></div>
+    <div class="card hot"><div class="muted" data-t="hot">Sıcak nokta (hesaplanan)</div><div class="big" id="k-hot">–</div><div class="muted" id="k-hot-range"></div></div>
+    <div class="card"><div class="muted" data-t="aging">Yalıtım yaşlanma hızı</div><div class="big" id="k-aging">–</div><div class="muted" id="k-aging-avg"></div></div>
+  </section>
+  <div class="row">
+    <section class="card" aria-labelledby="chart-title">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline">
+        <h2 id="chart-title"></h2>
+        <div class="legend">
+          <span><i style="background:var(--oil)"></i><span data-t="lMeas">Ölçülen üst yağ</span></span>
+          <span><i style="background:var(--blue)"></i><span data-t="lTwin">İkizin üst yağı</span></span>
+          <span><i style="background:var(--hot-fill);height:10px;border-top:2px solid var(--hot)"></i><span data-t="lHot">Sıcak nokta, %90 aralık</span></span>
+          <span><i style="background:var(--muted);height:2px"></i><span data-t="lAir">Dış hava</span></span>
+        </div>
+      </div>
+      <svg id="chart" viewBox="0 0 800 300" role="img" style="width:100%;height:auto;margin-top:10px"></svg>
+      <p class="note" id="chart-note"></p>
+    </section>
+    <section class="card" aria-labelledby="change-title">
+      <h2 id="change-title" data-t="change">Ne değişti?</h2>
+      <div class="verdict" id="verdict">–</div>
+      <div class="muted" id="verdict-text"></div>
+      <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+        <div>
+          <div class="muted" data-t="detect">Tespit: bir şey değişti mi?</div>
+          <div class="value-line" id="det-text"></div>
+          <div class="bar" role="img" id="det-bar"><span id="det-fill" style="background:var(--warn)"></span><div class="limit" style="left:25%"></div></div>
+          <div class="muted scale"><span style="left:0">0,1×</span><span style="left:25%;transform:translateX(-50%)" data-t="threshold">eşik</span><span style="right:0">1000×</span></div>
+        </div>
+        <div>
+          <div class="muted" data-t="balanceT">Denge: hangi açıklama önde?</div>
+          <div class="value-line" id="bal-text"></div>
+          <div class="bar" role="img" id="bal-bar"><span id="bal-fill"></span><div class="limit" style="left:33.3%"></div><div class="limit" style="left:66.7%"></div></div>
+          <div class="muted" style="display:flex;justify-content:space-between;font-size:12px"><span data-t="sideSensor">← sensör</span><span data-t="sideCooling">soğutma →</span></div>
+        </div>
+      </div>
+      <div class="note" data-t="evNote">Tespit son 24 saatin kanıtına bakar (çizgi: trafoya özgü eşik). Denge baştan beri biriken kanıt farkıdır; çizgiler 10:1 karar eşiğidir.</div>
+      <div class="kv">
+        <span data-t="cFactor">Isıl direnç çarpanı c</span><b id="v-c">–</b>
+        <span data-t="bias">Sensör sapması b</span><b id="v-b">–</b>
+        <span data-t="air">Dış hava</span><b id="v-air">–</b>
+      </div>
+    </section>
+  </div>
+  <section class="card" aria-labelledby="q-title">
+    <h2 id="q-title" data-t="quality">Veri kalitesi</h2>
+    <table><thead><tr><th data-t="signal">Sinyal</th><th data-t="source">Kaynak</th><th class="num" data-t="count">Ölçüm</th><th class="num" data-t="last">Son ölçüm (UTC)</th><th data-t="state">Durum</th></tr></thead><tbody id="quality"></tbody></table>
+    <p class="note" data-t="foot">Değerler SWAPP'tan okunur; sıcak nokta, yaşlanma, c, b ve karar trafo ikizinin hesabıdır (kaynak trf-twin). Veriler sentetiktir.</p>
+  </section>
+</main>
+<script>
+"use strict"
+const RATED_A = 1443.4 // AG anma akımı, A (kurulum paketindeki rated_lv_current)
+const LIMIT = 100 // köprünün izin verdiği en çok ölçüm
+const REFRESH_MS = 60000
+const TRF = "transformer-1", AMB = "ambient-1"
+const SIGNALS = [
+  [TRF, "top_oil_temperature"], [TRF, "load_current"], [AMB, "air_temperature"],
+  [TRF, "twin_top_oil_temperature"], [TRF, "hot_spot_temperature"], [TRF, "hot_spot_temperature_p05"],
+  [TRF, "hot_spot_temperature_p95"], [TRF, "relative_aging_rate"], [TRF, "cooling_resistance_factor"],
+  [TRF, "oil_sensor_bias"], [TRF, "change_evidence_cooling"], [TRF, "change_evidence_sensor"], [TRF, "change_balance"], [TRF, "change_verdict"],
+]
+const TEXT = {
+  tr: {
+    title: "Trafo ikizi", spec: "1000 kVA, ONAN, yağlı · sentetik veri", waiting: "SWAPP bağlantısı bekleniyor",
+    linked: "SWAPP veri köprüsü bağlı", standalone: "SWAPP dışında: önizleme verisi", nobridge: "SWAPP dışında: veri köprüsü yok",
+    load: "Yük", oil: "Üst yağ", hot: "Sıcak nokta (hesaplanan)", aging: "Yalıtım yaşlanma hızı",
+    lMeas: "Ölçülen üst yağ", lTwin: "İkizin üst yağı", lHot: "Sıcak nokta, %90 aralık", lAir: "Dış hava",
+    change: "Ne değişti?", detect: "Tespit: bir şey değişti mi?", threshold: "eşik", balanceT: "Denge: hangi açıklama önde?",
+    sideSensor: "← sensör", sideCooling: "soğutma →",
+    evNote: "Tespit son 24 saatin kanıtına bakar (çizgi: trafoya özgü eşik). Denge baştan beri biriken kanıt farkıdır; çizgiler 10:1 karar eşiğidir.",
+    detText: v => v >= 1 ? `eşiğin ${v >= 100 ? Math.round(v) : v.toFixed(1).replace(".", ",")} katı` : `eşiğin altında (${v.toFixed(2).replace(".", ",")}×)`,
+    balText: v => Math.abs(v) < 1 ? "henüz ayrışmadı" : `${v > 0 ? "soğutma" : "sensör"} lehine, karar eşiğinin ${Math.abs(v) >= 100 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(1).replace(".", ",")} katı`,
+    cFactor: "Isıl direnç çarpanı c", bias: "Sensör sapması b", air: "Dış hava",
+    quality: "Veri kalitesi", signal: "Sinyal", source: "Kaynak", count: "Ölçüm", last: "Son ölçüm (UTC)", state: "Durum",
+    foot: "Değerler SWAPP'tan okunur; sıcak nokta, yaşlanma, c, b ve karar trafo ikizinin hesabıdır (kaynak trf-twin). Veriler sentetiktir.",
+    chart: h => `Son ${h} saat`, pu: "pu", rated: a => `${a} A · anma akımının oranı`, measured: "°C ölçülen",
+    twinOil: (v, d) => `İkiz ${v} °C · fark ${d} K`, range: (l, h) => `%90 aralık ${l} – ${h} °C · sınır 98 °C`,
+    times: "× normal", avg: v => `penceredeki ortalama ${v} × · 98 °C'de 1 ×`,
+    verdicts: ["Değişiklik yok", "Bir şey değişti, açıklama belirsiz", "Soğutma bozuluyor", "Sensör kayıyor"],
+    verdictText: [
+      "Ölçümler kalibre edilmiş modelle uyumlu.",
+      "Kanıt eşiği aştı; iki açıklama henüz ayrışmadı. Sahada hem soğutmayı hem sensörü kontrol edin.",
+      "Trafo aynı yükte daha çok ısınıyor. Radyatörleri, yağ seviyesini ve hava akışını kontrol edin.",
+      "Ölçüm ile ikiz ayrışıyor ama ısınma davranışı değişmedi. Sensörü ve kablosunu kontrol edin.",
+    ],
+    fresh: m => m < 2 ? "Canlı" : m < 120 ? `Son ölçüm ${Math.round(m)} dk önce` : `Son ölçüm ${Math.round(m / 60)} sa önce`,
+    future: "Son ölçüm ileri tarihli (deneme verisi)",
+    ok: "İyi", stale: "Eski", missing: "Yok", noData: "Bu ekipman için henüz ölçüm yok.",
+    note: (n, s) => `Köprü sinyal başına en son ${n} ölçümü verir (${s} dakikalık adımla). Daha uzun geçmiş için SWAPP Trend ekranı.`,
+  },
+  en: {
+    title: "Transformer twin", spec: "1000 kVA, ONAN, oil-immersed · synthetic data", waiting: "Waiting for SWAPP",
+    linked: "SWAPP data bridge connected", standalone: "Outside SWAPP: preview data", nobridge: "Outside SWAPP: no data bridge",
+    load: "Load", oil: "Top oil", hot: "Hot spot (estimated)", aging: "Insulation aging rate",
+    lMeas: "Measured top oil", lTwin: "Twin top oil", lHot: "Hot spot, 90% interval", lAir: "Outdoor air",
+    change: "What changed?", detect: "Detection: did something change?", threshold: "threshold", balanceT: "Balance: which explanation leads?",
+    sideSensor: "← sensor", sideCooling: "cooling →",
+    evNote: "Detection uses the evidence of the last 24 hours (line: transformer-specific threshold). Balance is the evidence difference accumulated since the start; the lines are the 10:1 decision threshold.",
+    detText: v => v >= 1 ? `${v >= 100 ? Math.round(v) : v.toFixed(1)} × threshold` : `below threshold (${v.toFixed(2)}×)`,
+    balText: v => Math.abs(v) < 1 ? "not separated yet" : `favours ${v > 0 ? "cooling" : "sensor"}, ${Math.abs(v) >= 100 ? Math.round(Math.abs(v)) : Math.abs(v).toFixed(1)} × decision threshold`,
+    cFactor: "Thermal resistance factor c", bias: "Sensor bias b", air: "Outdoor air",
+    quality: "Data quality", signal: "Signal", source: "Source", count: "Samples", last: "Last sample (UTC)", state: "State",
+    foot: "Values are read from SWAPP; hot spot, aging, c, b and the verdict are computed by the transformer twin (source trf-twin). Data are synthetic.",
+    chart: h => `Last ${h} hours`, pu: "pu", rated: a => `${a} A · fraction of rated current`, measured: "°C measured",
+    twinOil: (v, d) => `Twin ${v} °C · difference ${d} K`, range: (l, h) => `90% interval ${l} – ${h} °C · limit 98 °C`,
+    times: "× normal", avg: v => `window average ${v} × · 1 × at 98 °C`,
+    verdicts: ["No change", "Something changed, explanation undecided", "Cooling is degrading", "Sensor is drifting"],
+    verdictText: [
+      "Measurements agree with the calibrated model.",
+      "Evidence crossed the threshold; the two explanations have not separated yet. Check both cooling and the sensor on site.",
+      "The transformer runs hotter at the same load. Check radiators, oil level and air flow.",
+      "Measurement and twin diverge but the heating behaviour is unchanged. Check the sensor and its wiring.",
+    ],
+    fresh: m => m < 2 ? "Live" : m < 120 ? `Last sample ${Math.round(m)} min ago` : `Last sample ${Math.round(m / 60)} h ago`,
+    future: "Last sample is future-dated (test data)",
+    ok: "Good", stale: "Stale", missing: "None", noData: "No samples for this equipment yet.",
+    note: (n, s) => `The bridge returns the latest ${n} samples per signal (${s}-minute step). Use the SWAPP Trend view for longer history.`,
+  },
+}
+let lang = "tr", data = {}, sources = {}, linkState = "waiting"
+const $ = id => document.getElementById(id)
+const tx = () => TEXT[lang]
+const fmt = (v, d = 1) => v == null || !isFinite(v) ? "–" : v.toLocaleString(lang === "tr" ? "tr-TR" : "en-GB", { minimumFractionDigits: d, maximumFractionDigits: d })
+
+function applyPreferences(p) {
+  if (p.theme === "light" || p.theme === "dark") document.documentElement.dataset.theme = p.theme
+  if (p.language === "tr" || p.language === "en") { lang = p.language; document.documentElement.lang = lang }
+  document.querySelectorAll("[data-t]").forEach(el => { const v = tx()[el.dataset.t]; if (typeof v === "string") el.textContent = v })
+  render()
+}
+
+function series(sig) { return data[sig] || [] }
+function last(sig) { const s = series(sig); return s.length ? s[s.length - 1] : null }
+
+// Aynı ana ait birden çok kayıt gelirse (farklı deneme epoch'ları) sonuncusu kalır.
+function store(sig, samples) {
+  const byTime = new Map()
+  for (const s of samples) if (s.value != null) byTime.set(s.source_time, s)
+  const list = [...byTime.values()].map(s => ({ t: Date.parse(s.source_time), v: Number(s.value), q: s.quality, src: s.source }))
+  list.sort((a, b) => a.t - b.t)
+  data[sig] = list
+  if (samples.length) sources[sig] = samples[samples.length - 1].source
+}
+
+function render() {
+  const T = tx()
+  const any = SIGNALS.some(([, s]) => series(s).length)
+  $("empty").hidden = any
+  if (!any) { $("empty").textContent = T.noData; }
+  const load = last("load_current"), oil = last("top_oil_temperature"), twin = last("twin_top_oil_temperature")
+  const hot = last("hot_spot_temperature"), lo = last("hot_spot_temperature_p05"), hi = last("hot_spot_temperature_p95")
+  const aging = last("relative_aging_rate")
+  $("k-load").innerHTML = load ? `${fmt(load.v / RATED_A, 2)} <small>${T.pu}</small>` : "–"
+  $("k-load-a").textContent = load ? T.rated(fmt(load.v, 0)) : ""
+  $("k-oil").innerHTML = oil ? `${fmt(oil.v)} <small>${T.measured}</small>` : "–"
+  $("k-oil-twin").textContent = oil && twin ? T.twinOil(fmt(twin.v), fmt(oil.v - twin.v)) : ""
+  $("k-hot").innerHTML = hot ? `${fmt(hot.v)} <small>°C</small>` : "–"
+  $("k-hot-range").textContent = lo && hi ? T.range(fmt(lo.v), fmt(hi.v)) : ""
+  $("k-aging").innerHTML = aging ? `${fmt(aging.v, aging.v < 0.1 ? 3 : 2)} <small>${T.times}</small>` : "–"
+  const ag = series("relative_aging_rate")
+  $("k-aging-avg").textContent = ag.length ? T.avg(fmt(ag.reduce((a, s) => a + s.v, 0) / ag.length, 3)) : ""
+
+  const verdict = last("change_verdict"), code = verdict ? Math.round(verdict.v) : null
+  $("verdict").textContent = code == null ? "–" : T.verdicts[code] ?? "–"
+  $("verdict").style.color = code == null || code === 0 ? "var(--ok)" : code === 1 ? "var(--warn)" : "var(--bad)"
+  $("verdict-text").textContent = code == null ? "" : T.verdictText[code] ?? ""
+  // Tespit: iki açıklamadan güçlüsü, eşiğe oranla; log ölçek 0,1× … 1000× (eşik çubuğun %25'inde).
+  const ec = last("change_evidence_cooling"), es = last("change_evidence_sensor")
+  if (ec || es) {
+    const v = Math.max(ec?.v ?? 0, es?.v ?? 0)
+    const pos = Math.max(0, Math.min(1, (Math.log10(Math.max(v, 0.1)) + 1) / 4))
+    $("det-fill").style.width = `${pos * 100}%`
+    $("det-fill").style.background = v >= 1 ? "var(--bad)" : "var(--ok)"
+    $("det-text").textContent = T.detText(v)
+  } else { $("det-fill").style.width = "0"; $("det-text").textContent = "–" }
+  $("det-bar").setAttribute("aria-label", $("det-text").textContent)
+  // Denge: ortadan sağa soğutma, sola sensör; ±3 karar eşiğinde doyar, çizgiler ±1'de.
+  const bal = last("change_balance")
+  if (bal) {
+    const v = Math.max(-3, Math.min(3, bal.v)), f = $("bal-fill")
+    f.style.left = `${50 + Math.min(0, v) / 6 * 100}%`
+    f.style.width = `${Math.abs(v) / 6 * 100}%`
+    f.style.background = v >= 0 ? "var(--hot)" : "var(--blue)"
+    $("bal-text").textContent = T.balText(bal.v)
+  } else { $("bal-fill").style.width = "0"; $("bal-text").textContent = "–" }
+  $("bal-bar").setAttribute("aria-label", $("bal-text").textContent)
+  $("link").textContent = T[linkState]
+  const c = last("cooling_resistance_factor"), b = last("oil_sensor_bias"), air = last("air_temperature")
+  $("v-c").textContent = c ? fmt(c.v, 3) : "–"
+  $("v-b").textContent = b ? `${b.v >= 0 ? "+" : ""}${fmt(b.v, 2)} K` : "–"
+  $("v-air").textContent = air ? `${fmt(air.v)} °C` : "–"
+
+  const newest = Math.max(...SIGNALS.map(([, s]) => last(s)?.t ?? 0))
+  const pill = $("fresh")
+  if (newest) {
+    const minutes = (Date.now() - newest) / 60000
+    pill.textContent = minutes < -5 ? T.future : T.fresh(minutes)
+    pill.className = "pill " + (minutes < -5 ? "warn" : minutes < 15 ? "ok" : "warn")
+  } else { pill.textContent = ""; pill.className = "pill" }
+  drawChart()
+  drawQuality(newest)
+}
+
+function drawChart() {
+  const T = tx(), svg = $("chart")
+  const oil = series("top_oil_temperature"), twin = series("twin_top_oil_temperature"), air = series("air_temperature")
+  const lo = series("hot_spot_temperature_p05"), hi = series("hot_spot_temperature_p95"), mid = series("hot_spot_temperature")
+  const all = [oil, twin, air, lo, hi, mid].flat()
+  svg.innerHTML = ""
+  if (!all.length) { $("chart-title").textContent = T.chart(0); $("chart-note").textContent = ""; return }
+  const t0 = Math.min(...all.map(p => p.t)), t1 = Math.max(...all.map(p => p.t))
+  const hours = Math.max(1, Math.round((t1 - t0) / 3600000))
+  $("chart-title").textContent = T.chart(hours)
+  const step = oil.length > 1 ? Math.round((oil[1].t - oil[0].t) / 60000) : 10
+  $("chart-note").textContent = T.note(LIMIT, step)
+  let y0 = Math.min(...all.map(p => p.v)), y1 = Math.max(...all.map(p => p.v))
+  y0 = Math.floor((y0 - 2) / 10) * 10; y1 = Math.ceil((y1 + 2) / 10) * 10
+  const W = 800, H = 300, L = 44, R = 10, Tp = 10, B = 26
+  const x = t => L + ((t - t0) / Math.max(1, t1 - t0)) * (W - L - R)
+  const y = v => Tp + (1 - (v - y0) / (y1 - y0)) * (H - Tp - B)
+  const ns = "http://www.w3.org/2000/svg"
+  const el = (name, attrs, text) => { const e = document.createElementNS(ns, name); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; svg.appendChild(e); return e }
+  for (let v = y0; v <= y1; v += (y1 - y0 > 60 ? 20 : 10)) {
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "var(--line)" })
+    el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, `${v}°`)
+  }
+  const tick = 4 * 3600000
+  for (let t = Math.ceil(t0 / tick) * tick; t <= t1; t += tick) {
+    const d = new Date(t)
+    el("text", { x: x(t), y: H - 6, "text-anchor": "middle" }, `${String(d.getUTCHours()).padStart(2, "0")}:00`)
+  }
+  if (lo.length && hi.length) {
+    const hiMap = new Map(hi.map(p => [p.t, p.v]))
+    const pts = lo.filter(p => hiMap.has(p.t))
+    if (pts.length > 1) {
+      const top = pts.map(p => `${x(p.t)},${y(hiMap.get(p.t))}`).join(" ")
+      const bottom = pts.slice().reverse().map(p => `${x(p.t)},${y(p.v)}`).join(" ")
+      el("polygon", { points: `${top} ${bottom}`, fill: "var(--hot-fill)" })
+    }
+  }
+  const line = (s, color, width, dash) => s.length > 1 && el("polyline", {
+    points: s.map(p => `${x(p.t)},${y(p.v)}`).join(" "), fill: "none", stroke: color, "stroke-width": width,
+    "stroke-linejoin": "round", ...(dash ? { "stroke-dasharray": dash } : {}) })
+  line(air, "var(--muted)", 1.5, "4 4")
+  line(mid, "var(--hot)", 2)
+  line(oil, "var(--oil)", 4)
+  line(twin, "var(--blue)", 1.8)
+  svg.setAttribute("aria-label", `${T.chart(hours)}: ${T.lMeas}, ${T.lTwin}, ${T.lHot}, ${T.lAir}`)
+}
+
+function drawQuality(newest) {
+  const T = tx(), body = $("quality")
+  body.innerHTML = ""
+  for (const [eq, sig] of SIGNALS) {
+    const s = series(sig), l = s[s.length - 1]
+    const lag = l ? (newest - l.t) / 60000 : null
+    const state = !l ? T.missing : l.q !== "good" ? l.q : lag > 30 ? T.stale : T.ok
+    const cls = !l ? "bad" : state === T.ok ? "ok" : "warn"
+    const tr = document.createElement("tr")
+    tr.innerHTML = `<td>${eq} / ${sig}</td><td>${sources[sig] ?? "–"}</td><td class="num">${s.length}</td>` +
+      `<td class="num">${l ? new Date(l.t).toISOString().slice(0, 16).replace("T", " ") : "–"}</td><td><span class="pill ${cls}">${state}</span></td>`
+    body.appendChild(tr)
+  }
+}
+
+// --- SWAPP veri köprüsü ---
+let port = null, nonce = null, allowed = [], pending = new Map(), seq = 0
+function query(eq, sig) {
+  return new Promise(resolve => {
+    const id = `q${++seq}`
+    pending.set(id, resolve)
+    port.postMessage({ type: "swapp:series:query", id, nonce, equipment_id: eq, signal: sig, limit: LIMIT })
+    setTimeout(() => { if (pending.delete(id)) resolve({ error: "timeout" }) }, 20000)
+  })
+}
+async function refresh() {
+  const wanted = SIGNALS.filter(([eq]) => allowed.includes(eq))
+  // Köprü aynı anda en çok 3 sorgu kabul eder.
+  for (let i = 0; i < wanted.length; i += 3) {
+    const batch = wanted.slice(i, i + 3)
+    const results = await Promise.all(batch.map(([eq, sig]) => query(eq, sig)))
+    batch.forEach(([, sig], k) => { if (!results[k].error) store(sig, results[k].samples || []) })
+  }
+  render()
+}
+window.addEventListener("message", event => {
+  if (event.source !== window.parent) return
+  const m = event.data
+  if (m?.type === "swapp:preferences") { applyPreferences(m); return }
+  if (m?.type !== "swapp:ready" || !event.ports?.[0] || port) return
+  port = event.ports[0]; nonce = m.nonce; allowed = m.equipment_ids || []
+  port.onmessage = ({ data: r }) => {
+    if (r?.type !== "swapp:series:result") return
+    const resolve = pending.get(r.id)
+    if (resolve) { pending.delete(r.id); resolve(r) }
+  }
+  $("equipment").textContent = allowed.join(", ")
+  linkState = "linked"
+  $("link").className = "pill ok"
+  applyPreferences(m)
+  refresh()
+  setInterval(refresh, REFRESH_MS)
+})
+setTimeout(() => {
+  if (port) return
+  const snapshot = window.TRAFO_SNAPSHOT
+  linkState = snapshot ? "standalone" : "nobridge"
+  $("link").className = "pill warn"
+  if (snapshot) for (const sig in snapshot) store(sig, snapshot[sig])
+  render()
+}, 2000)
+applyPreferences({})
+</script>
+<!--SNAPSHOT-->
+</body>
+</html>
