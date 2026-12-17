@@ -43,9 +43,18 @@ class HotSpotEstimate:
 
 
 def estimate_hot_spot(
-    obs: Observations, cal: Calibration, prior: HotSpotPrior = HotSpotPrior(), draws: int = 200, seed: int = 0
+    obs: Observations,
+    cal: Calibration,
+    prior: HotSpotPrior = HotSpotPrior(),
+    draws: int = 200,
+    seed: int = 0,
+    top_oil: np.ndarray | None = None,
+    top_oil_std: np.ndarray | None = None,
 ) -> HotSpotEstimate:
+    """Varsayılan: sıcak nokta ölçülen üst yağın üstüne kurulur. Kalman filtresinin üst yağı
+    (`top_oil`, `top_oil_std`; sensör kayması ayıklanmış) verilirse onun üstüne kurulur."""
     rng = random.Random(seed)
+    base_oil = obs.theta_o if top_oil is None else top_oil
     base = cal.model
     samples = np.empty((draws, len(obs)))
     for j in range(draws):
@@ -57,7 +66,8 @@ def estimate_hot_spot(
         _, gradient = predict_top_oil(replace(base, params=p), obs)
         # Sensörün sabit hatası föydeki bant içinde herhangi bir yerde olabilir.
         position = rng.uniform(-1, 1)
-        bias = position * np.array([PT100_CLASSES[prior.sensor_class](t) for t in obs.theta_o])
-        samples[j] = obs.theta_o - bias + gradient
+        bias = position * np.array([PT100_CLASSES[prior.sensor_class](t) for t in base_oil])
+        oil = base_oil if top_oil_std is None else base_oil + rng.gauss(0, 1) * top_oil_std
+        samples[j] = oil - bias + gradient
     low, median, high = np.percentile(samples, [5, 50, 95], axis=0)
     return HotSpotEstimate(list(obs.times), median, low, high)
