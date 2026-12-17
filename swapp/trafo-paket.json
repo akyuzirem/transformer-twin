@@ -30,6 +30,7 @@
       "longitude": 32.85,
       "latitude": 39.92,
       "signals": [
+        "change_balance",
         "change_evidence_cooling",
         "change_evidence_sensor",
         "change_verdict",

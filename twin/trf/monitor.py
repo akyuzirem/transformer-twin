@@ -70,6 +70,7 @@ class Assessment:
     bias: np.ndarray  # sensör sapması b, K, öne çıkan açıklamanın filtresinden
     evidence_cooling: np.ndarray  # son 24 saatin kanıtı / tespit eşiği; 1'i aşınca tespit
     evidence_sensor: np.ndarray
+    balance: np.ndarray  # birikimli kanıt farkı (soğutma − sensör) / karar eşiği; >1 soğutma, <−1 sensör
     verdict: np.ndarray  # VERDICTS kodları
 
     def verdict_name(self, i: int) -> str:
@@ -153,6 +154,7 @@ class Monitor:
             bias=np.where(use_sensor, sensor.bias, cooling.bias),
             evidence_cooling=w["sogutma"] / self.limit,
             evidence_sensor=w["sensor"] / self.limit,
+            balance=lead / DECIDE,
             verdict=verdict,
         )
 
@@ -177,6 +179,9 @@ OUTPUTS = (
      "Last-24-hour evidence for a cooling change / detection threshold"),
     ("change_evidence_sensor", "pu", "evidence_sensor", "Son 24 saatte sensör açıklamasının kanıtı / tespit eşiği",
      "Last-24-hour evidence for a sensor change / detection threshold"),
+    ("change_balance", "pu", "balance",
+     "Açıklamaların dengesi: birikimli kanıt farkı (soğutma − sensör) / 10:1 karar eşiği; >1 soğutma, <−1 sensör",
+     "Balance of explanations: cumulative evidence difference (cooling − sensor) / 10:1 decision threshold"),
 )  # fmt: skip
 VERDICT_SIGNAL = "change_verdict"
 DERIVATION = "Trafo ikizi: kalibrasyon, Kalman filtresi ve sıcak nokta (twin/trf/monitor.py)"

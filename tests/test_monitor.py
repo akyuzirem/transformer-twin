@@ -43,6 +43,7 @@ def test_cooling_fault_is_explained_by_cooling_only():
     assert a.verdict_name(-1) == "sogutma"
     assert a.cooling[-1] == pytest.approx(1.10, abs=0.02)
     assert a.bias[-1] == 0  # panel tek bir açıklama gösterir
+    assert a.balance[-1] > 1
 
 
 def test_sensor_drift_is_explained_by_sensor_only():
@@ -50,6 +51,7 @@ def test_sensor_drift_is_explained_by_sensor_only():
     assert a.verdict_name(-1) == "sensor"
     assert a.bias[-1] == pytest.approx(2.5, abs=0.6)
     assert a.cooling[-1] == 1
+    assert a.balance[-1] < -1
     # Sıcak nokta kaymış ölçümün değil, ayıklanmış üst yağın üstüne kurulur.
     assert a.top_oil[-1] < a.measured_top_oil[-1] - 1.5
 
