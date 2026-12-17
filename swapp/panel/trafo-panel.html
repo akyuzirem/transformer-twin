@@ -155,7 +155,8 @@ const TEXT = {
     chart: h => `Son ${h} saat`, pu: "pu", rated: a => `${a} A · anma akımının oranı`, measured: "°C ölçülen",
     twinOil: (v, d) => `İkiz ${v} °C · fark ${d} K`, range: (l, h) => `%90 aralık ${l} – ${h} °C · sınır 98 °C`,
     times: "× normal", avg: v => `penceredeki ortalama ${v} × · 98 °C'de 1 ×`,
-    stuck: n => `Üst yağ sensörü donmuş görünüyor: aynı değeri tekrarlıyor (son ${n}). Bu ölçümler ikize verilmiyor; ikiz bu sürede yalnızca yük ve havayla hesaplıyor. Sensörü ve veri toplayıcıyı kontrol edin.`,
+    stuck: (n, hours) => `Üst yağ sensörü donmuş görünüyor: aynı değeri tekrarlıyor. ${n} ${hours ? "saattir" : "dakikadır"} bu ölçümler ikize verilmiyor; ikiz yalnızca yük ve havayla hesaplıyor. Sensörü ve veri toplayıcıyı kontrol edin.`,
+    stuckVerdict: "Trafoda bir değişiklik görülmedi; ama üst yağ şu an ölçülemiyor.",
     verdicts: ["Değişiklik yok", "Bir şey değişti, açıklama belirsiz", "Soğutma bozuluyor", "Sensör kayıyor"],
     verdictText: [
       "Ölçümler kalibre edilmiş modelle uyumlu.",
@@ -184,7 +185,8 @@ const TEXT = {
     chart: h => `Last ${h} hours`, pu: "pu", rated: a => `${a} A · fraction of rated current`, measured: "°C measured",
     twinOil: (v, d) => `Twin ${v} °C · difference ${d} K`, range: (l, h) => `90% interval ${l} – ${h} °C · limit 98 °C`,
     times: "× normal", avg: v => `window average ${v} × · 1 × at 98 °C`,
-    stuck: n => `The top-oil sensor looks frozen: it keeps repeating the same value (last ${n}). These samples are withheld from the twin, which meanwhile runs on load and weather only. Check the sensor and the data logger.`,
+    stuck: (n, hours) => `The top-oil sensor looks frozen: it keeps repeating the same value. For ${n} ${hours ? "h" : "min"} these samples have been withheld from the twin, which runs on load and weather only. Check the sensor and the data logger.`,
+    stuckVerdict: "No change seen in the transformer, but top oil cannot be measured right now.",
     verdicts: ["No change", "Something changed, explanation undecided", "Cooling is degrading", "Sensor is drifting"],
     verdictText: [
       "Measurements agree with the calibrated model.",
@@ -252,7 +254,8 @@ function render() {
     let k = st.length - 1
     while (k > 0 && st[k - 1].v >= 0.5) k--
     const mins = Math.round((st[st.length - 1].t - st[k].t) / 60000)
-    $("stuck").textContent = T.stuck(mins >= 120 ? `${Math.round(mins / 60)} ${lang === "tr" ? "sa" : "h"}` : `${mins} ${lang === "tr" ? "dk" : "min"}`)
+    $("stuck").textContent = T.stuck(mins >= 120 ? Math.round(mins / 60) : mins, mins >= 120)
+    if (code === 0) $("verdict-text").textContent = T.stuckVerdict
   }
   // Tespit: iki açıklamadan güçlüsü, eşiğe oranla; log ölçek 0,1× … 1000× (eşik çubuğun %25'inde).
   const ec = last("change_evidence_cooling"), es = last("change_evidence_sensor")

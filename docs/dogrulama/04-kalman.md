@@ -210,6 +210,7 @@ saatlerinin ortalaması; buradaki kesinti ise gece, yükün sakin olduğu saatle
 ## Açık kalanlar
 
 - **Veri kalitesi ön denetimi:** donma, bayatlama, zaman damgası. Filtreden önce çalışmalı (Bulgu 4).
+  Donma için yapıldı: [5. rapor](05-veri-kalitesi.md).
 - **"Hiçbiri uymuyor" çıktısı:** kazanan açıklamanın NIS'i de yüksekse "bilinmeyen" denmeli.
 - **Güvenli taraf kuralı:** belirsizken yüksek sıcak noktanın raporlanması. 6. adımda, olayların
   tanımıyla birlikte yazılacak.

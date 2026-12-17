@@ -109,6 +109,11 @@ scores = {
 
 Sonuçlar ve sınırları: [`docs/dogrulama/04-kalman.md`](docs/dogrulama/04-kalman.md).
 
+Filtreden önce bir veri kalitesi ön denetimi çalışır: donan üst yağ sensörünün tekrarlarını, modelin
+beklediği değişime göre ayırır ve ikize vermez. `Monitor.fit` bunu kendisi kurar; ayrılan anlar
+`Assessment.excluded` içindedir, SWAPP'a `oil_sensor_stuck` olarak yazılır. Sonuçlar:
+[`docs/dogrulama/05-veri-kalitesi.md`](docs/dogrulama/05-veri-kalitesi.md).
+
 ## Doğrulama
 
 Kayıp tabloları, ısıl katsayılar, toleranslar ve DGA sınırları standartların önerilerine dayanan başlangıç değerleridir. Tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.

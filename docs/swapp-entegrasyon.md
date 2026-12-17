@@ -115,6 +115,7 @@ Parolalar ve jeton depoda değil, yerel ve yalnızca sahibinin okuyabildiği bir
 | `change_evidence_cooling`, `_sensor` | pu | Son 24 saatin kanıtı / tespit eşiği; 1'i aşınca tespit |
 | `change_balance` | pu | Birikimli kanıt farkı (soğutma − sensör) / 10:1 karar eşiği; >1 soğutma, <−1 sensör |
 | `change_verdict` | state | Ne değişti? 0 yok, 1 belirsiz, 2 soğutma, 3 sensör |
+| `oil_sensor_stuck` | state | Üst yağ sensörü donmuş mu? 0 sağlam, 1 donmuş (o ölçüm ikize verilmedi) |
 
 Panelin tek bir tutarlı açıklama göstermesi için sıcak nokta, üst yağ, c ve b aynı filtreden gelir:
 
@@ -162,6 +163,7 @@ Panelde şunlar var:
 - **Grafik.** Ölçülen ve ikizin üst yağı, sıcak nokta bandı, dış hava.
 - **Ne değişti?**
   - Kararın kendisi ve sahada ne kontrol edileceği.
+  - Üst yağ sensörü donmuşsa uyarı: kaç dakikadır donuk olduğu ve ölçümlerin ikize verilmediği.
   - Tespit çubuğu: son 24 saatin kanıtı, trafoya özgü eşiğe göre, log ölçek.
   - Denge çubuğu: birikimli kanıt farkı, 10:1 karar eşiğine göre.
   - c, b ve dış hava.
@@ -270,4 +272,4 @@ Kış koşulu (ortalama 2 °C), 1 dakikalık adım. Soğutma, canlı başladıkt
 
 - Panelde canlı kipe uygun ayrıntılar: köprü en çok 100 ölçüm verir, 1 dakikalık adımda bu 100 dakikadır.
   Grafik için ikiz 10 dakikalık özet sinyaller de yazabilir.
-- 6. adım: veri kalitesi ön denetimi (donan sensör), "güvenli taraf" kuralı, olay tanımları.
+- 6. adım: veri kalitesi ön denetimi (donan sensör; [5. rapor](dogrulama/05-veri-kalitesi.md)), "güvenli taraf" kuralı, olay tanımları.
