@@ -202,7 +202,72 @@ Senaryo: 16 günlük kış verisi, bugüne kadar uzanıyor; 11. günden itibaren
 Panelin yayımlanması için yerel SWAPP'a iki ayar eklendi: pilot imza anahtarı ve ayrı artifact kökeni
 (`localhost`). SWAPP'ın `scripts/pilot-db` betiği de aynı ikisini ekliyor.
 
+## Gerçek zamanlı gönderim
+
+[`scripts/swapp_canli.py`](../scripts/swapp_canli.py) benzeticiyi ve ikizi "şimdi"ye bağlar:
+
+1. **Geçmiş.** Benzetici son 12 günü üretip gönderir.
+2. **Ayar.** İkiz bu geçmişi SWAPP'tan okur, 2.–10. günlerde ayarlanır ve 10. günden bu yana olanı değerlendirir.
+3. **Canlı döngü.** Her dakika sırayla:
+   - benzetici o anın ölçümlerini gönderir,
+   - ikiz yeni ölçümleri SWAPP'tan okur,
+   - kaldığı yerden sürer ve çıktılarını gönderir.
+
+```bash
+export SWAPP_URL=http://127.0.0.1:8010 SWAPP_PROXY_TOKEN=... SWAPP_USER=engineer SWAPP_PASSWORD=...
+uv run python -m scripts.swapp_canli --adim-dk 1 --sogutma-saat 0.25 --rampa-saat 2 --kat 1.15
+```
+
+### İkiz parça parça nasıl hesaplıyor
+
+Her dakika baştan hesaplasaydı, her adımın süresi çalışma süresiyle büyürdü. Bu yüzden:
+
+- **Kalman filtresi kaldığı yerden sürer.** `run_filter(..., state=, start=)` kullanılır. Kesinti
+  doldurma için önceki 25 saat bağlam olarak tutulur.
+- **Kanıt birikimli tutulur.** Son 24 saatin kanıtı ikili aramayla bulunur. Tespit bir kez olunca kalır.
+- **Sıcak nokta son 8 saatlik pencerede hesaplanır.** Sargı gradyanının belleği yaklaşık
+  τo/k22 = 90 dakikadır; 8 saatte başlangıç değerinin izi kalmaz.
+
+`tests/test_live.py` iki şeyi denetler:
+
+- Parça parça (1, 3, 7 ölçümlük düzensiz parçalar) işlenen veri toplu `Monitor.assess` ile aynı sonucu verir:
+  kanıt, denge, karar, üst yağ, c ve b birebir; sıcak nokta 0,3 K içinde.
+- Bellekte en çok 25 saatlik ölçüm kalır.
+
+### Neden 1 dakikalık adım, ve ikiz bu adımda da çalışıyor mu?
+
+Explorer 5 dakikadan eski son ölçümü "bayat" sayar. Bu yüzden canlı kip 1 dakikalık adım kullanır.
+İkiz 3. ve 4. raporlarda 10 dakikalık veriyle doğrulanmıştı. 1 ve 2 dakikalık adımda kısa bir
+sınama yapıldı:
+
+- Kış koşulu, 3 tohum.
+- Olay 11. günde. Soğutmada ısıl direnç 2 günde %10 artıyor. Sensör senaryosunda günde 0,5 K kayma var.
+
+| Adım | Sağlıklı: yanlış alarm | Soğutma: tespit (sa) / karar / c | Sensör: tespit (sa) / karar / b (gerçek 2,5 K) |
+|---|---|---|---|
+| 1 dk | 0/3 | 10–16 / 3/3 soğutma / 1,09–1,10 | 15–25 / 3/3 sensör / 2,4–2,6 K |
+| 2 dk | 0/3 | 9–13 / 3/3 soğutma / 1,10 | 12–16 / 3/3 sensör / 2,4–2,6 K |
+
+Tespit 10 dakikalık veriye göre biraz daha geç olabiliyor. Bunun olası nedeni, sık ölçümde ardışık
+yeniliklerin daha ilişkili olması; kanıt ilinti katsayısıyla küçültülüyor. Sınama 3 tohumla sınırlıdır.
+Kapsamlı doğrulama 4. raporun düzeniyle yapılmalıdır.
+
+### Yerel SWAPP'ta denenenler
+
+Kış koşulu (ortalama 2 °C), 1 dakikalık adım. Soğutma, canlı başladıktan 15 dakika sonra 2 saatte
+%15 bozuluyor.
+
+| Deneme | Sonuç |
+|---|---|
+| Geçmiş (12 gün) | 51 840 ölçüm, hepsi `accepted` |
+| İkizin ayarı (SWAPP'tan okuyarak) | 29 saniye; eğitimden sonraki 2 günün değerlendirmesi 31 680 değer |
+| Canlı döngü | Her dakika: ölçüm gönderme, SWAPP'tan okuma, ikizin adımı ve gönderimi yaklaşık 0,5 saniye |
+| Explorer | 14 etiketin hepsi "iyi" (önceki toplu gönderimde "bayat" görünüyordu) |
+| Panel | "Canlı" etiketi, grafik son 100 dakika |
+| Gece saatlerinde soğutma bozulması | Yük düşük (≈0,4 pu) olduğu için etkisi küçük: ilk 30 dakikada c 0,996'dan 1,000'e. Tespit yükün arttığı saatlerde beklenir; sonuç aşağıya eklenecek |
+
 ## Sıradaki
 
-- Gerçek zamanlı gönderim kipi. Benzetici ve ikiz "şimdi"yi izler; Explorer ölçümleri "iyi" gösterir,
-  alarmlar canlı açılır, panel dakikada bir yenilenir.
+- Panelde canlı kipe uygun ayrıntılar: köprü en çok 100 ölçüm verir, 1 dakikalık adımda bu 100 dakikadır.
+  Grafik için ikiz 10 dakikalık özet sinyaller de yazabilir.
+- 6. adım: veri kalitesi ön denetimi (donan sensör), "güvenli taraf" kuralı, olay tanımları.
