@@ -87,7 +87,7 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 | 1 | Fiziği doğrulama | İlk paket: analitik çözüm ve sayfa ile karşılaştırma tamam; standart örneği bekliyor |
 | 2 | Sinyal kataloğu | Tamam: telemetride yalnızca ölçülen üç sinyal (`TransformerPlant.catalog`) |
 | 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Tamam; sensör ve arıza değerleri araştırma sonuçlarıyla güncellenecek |
-| 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | Tamam (yerelde): ölçümler gidiyor; ikiz telemetriyi SWAPP'tan okuyup sıcak nokta, yaşlanma, c, b ve "ne değişti?" kararını geri yazıyor, karara Explorer alarmı kurulabiliyor (`docs/swapp-entegrasyon.md`). SWAPP'ta yayımlanan panel köprüden okuyor (`swapp/panel`). Gerçek zamanlı kip sırada |
+| 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | Tamam (yerelde): ölçümler gidiyor; ikiz telemetriyi SWAPP'tan okuyup sıcak nokta, yaşlanma, c, b ve "ne değişti?" kararını geri yazıyor, karara Explorer alarmı kurulabiliyor (`docs/swapp-entegrasyon.md`). SWAPP'ta yayımlanan panel köprüden okuyor (`swapp/panel`); gerçek zamanlı kipte benzetici ve ikiz dakikada bir yazıyor (`scripts/swapp_canli.py`) |
 | 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | Tamam: en küçük kareler kalibrasyonu ve sıcak nokta aralığı (3. rapor); Kalman filtresi, "soğutma mı, sensör mü?" ayrımı ve veri kesintisi (4. rapor) |
 | 6 | Fizik + ML: yalnızca modelin açıklayamadığı fark üzerinde | |
 | 7 | Şebeke ve EMS: GES, BESS ve trafo birlikte (pandapower, Pyomo) | |

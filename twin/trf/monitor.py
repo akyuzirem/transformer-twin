@@ -13,9 +13,10 @@ Adımlar 3. ve 4. doğrulama raporlarındakiyle aynıdır:
 Yalnızca telemetri kullanılır; cevap anahtarı (`Run.truth`, `Run.labels`) hiçbir adımda okunmaz.
 """
 
+import bisect
 import math
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import numpy as np
 
@@ -27,6 +28,7 @@ from .calibrate import Calibration, calibrate
 from .hotspot import HotSpotPrior, estimate_hot_spot
 from .kalman import (
     HYPOTHESES,
+    FilterState,
     GapError,
     KalmanTuning,
     learn_gap_error,
@@ -34,7 +36,7 @@ from .kalman import (
     run_filter,
     tune_oil_noise,
 )
-from .observe import EQUIPMENT, Observations
+from .observe import EQUIPMENT, Observations, complete_rows, from_rows
 
 DETECT_FLOOR = math.log(100)  # tespit eşiği en az 100:1; trafoya göre eğitim penceresinden büyütülür
 DECIDE = math.log(10)  # iki açıklama arasında 10:1
@@ -157,6 +159,134 @@ class Monitor:
             balance=lead / DECIDE,
             verdict=verdict,
         )
+
+
+DAY_MINUTES = 1440.0
+CONTEXT = timedelta(hours=25)  # kesinti doldurma dünün aynı saatlerine bakar
+HOT_SPOT_CONTEXT = timedelta(hours=8)  # sargı gradyanının belleği ≈ τo/k22 = 90 dk; 8 saatte iz kalmaz
+
+
+class LiveMonitor:
+    """`Monitor.assess` ile aynı hesap, ama yeni ölçümler geldikçe parça parça.
+
+    Kalman filtreleri kaldıkları yerden sürer, kanıt birikimli tutulur, tespit bir kez olunca kalır.
+    Sıcak nokta son 8 saatlik pencerede yeniden hesaplanır. Bellekte en çok 25 saatlik ölçüm tutulur,
+    bu yüzden her adımın süresi çalışma süresiyle büyümez.
+    """
+
+    def __init__(self, monitor: Monitor, rated_current: float, draws: int = 200, seed: int = 0):
+        self.monitor = monitor
+        self.rated = rated_current
+        self.draws, self.seed = draws, seed
+        self.rows: dict[datetime, dict[str, float]] = {}
+        self.states: dict[str, FilterState] = {}
+        self.ll = {k: 0.0 for k in monitor.tunings}
+        self.history: list[tuple[datetime, float, float]] = []  # (an, soğutma kanıtı, sensör kanıtı)
+        self.detected = False
+        self.trail: dict[str, dict[datetime, tuple[float, float]]] = {"sogutma": {}, "sensor": {}}
+
+    @property
+    def last_time(self) -> datetime | None:
+        return max(self.rows) if self.rows else None
+
+    def _windowed(self, at: datetime, e: tuple[float, float]) -> tuple[float, float]:
+        """Son 24 saatin kanıtı: `at − 24 saat`ten önceki son değerden fark (yoksa baştan)."""
+        i = bisect.bisect_left(self.history, (at - timedelta(minutes=DAY_MINUTES),)) - 1
+        base = self.history[i][1:] if i >= 0 else (0.0, 0.0)
+        return e[0] - base[0], e[1] - base[1]
+
+    def update(self, samples: list[Sample]) -> Assessment | None:
+        """Yeni telemetriyi işler; yalnızca yeni ölçüm anlarının değerlendirmesini döndürür."""
+        last = self.last_time
+        new = {t: r for t, r in complete_rows(samples).items() if last is None or t > last}
+        if not new or (last is None and len(new) < 2):
+            return None
+        self.rows.update(new)
+        obs = from_rows(self.rows, self.rated)
+        k = len(new)
+        start = len(obs) - k if self.states else 0
+        m = self.monitor
+        runs = {}
+        for name, tuning in m.tunings.items():
+            r = run_filter(m.cal.model, obs, tuning, m.gap, self.states.get(name), start)
+            self.states[name] = r.state
+            runs[name] = r
+        lls = {name: log_likelihood(r) for name, r in runs.items()}
+        times = obs.times[start:]
+        n = len(times)
+        out = {f: np.empty(n) for f in ("ec", "es", "lead", "verdict")}
+        for j, at in enumerate(times):
+            for name in self.ll:
+                self.ll[name] += lls[name][j]
+            e = tuple((self.ll[h] - self.ll["saglikli"]) / m.inflate for h in ("sogutma", "sensor"))
+            self.history.append((at, *e))
+            wc, ws = self._windowed(at, e)
+            self.detected = self.detected or max(wc, ws) > m.limit
+            lead = e[0] - e[1]
+            out["ec"][j], out["es"][j], out["lead"][j] = wc / m.limit, ws / m.limit, lead
+            out["verdict"][j] = (
+                VERDICTS["yok"]
+                if not self.detected
+                else VERDICTS["sogutma"]
+                if lead > DECIDE
+                else VERDICTS["sensor"]
+                if lead < -DECIDE
+                else VERDICTS["belirsiz"]
+            )
+        for name in self.trail:
+            r = runs[name]
+            self.trail[name].update(zip(times, zip(r.top_oil, r.top_oil_std, strict=True), strict=True))
+
+        # Sıcak nokta: son 8 saat bağlamıyla, iki açıklamanın üst yağı üstüne.
+        ctx_start = times[-1] - HOT_SPOT_CONTEXT
+        ctx = from_rows({t: r for t, r in self.rows.items() if t >= min(ctx_start, times[0])}, self.rated)
+        tail = slice(len(ctx) - n, None)
+        estimates = {}
+        for name in ("sogutma", "sensor"):
+            arr = np.array([self.trail[name][t] for t in ctx.times])
+            estimates[name] = estimate_hot_spot(
+                ctx, m.cal, m.prior, self.draws, self.seed, top_oil=arr[:, 0], top_oil_std=arr[:, 1]
+            )
+        use_sensor = out["verdict"] == VERDICTS["sensor"]
+
+        def pick(name_s, name_c):
+            return np.where(use_sensor, name_s, name_c)
+
+        hs = {f: pick(getattr(estimates["sensor"], f)[tail], getattr(estimates["sogutma"], f)[tail])
+              for f in ("median", "low", "high")}  # fmt: skip
+        cooling, sensor = runs["sogutma"], runs["sensor"]
+        result = Assessment(
+            times=list(times),
+            measured_top_oil=obs.theta_o[start:],
+            top_oil=pick(sensor.top_oil, cooling.top_oil),
+            top_oil_std=pick(sensor.top_oil_std, cooling.top_oil_std),
+            hot_spot=hs["median"],
+            hot_spot_low=hs["low"],
+            hot_spot_high=hs["high"],
+            aging_rate=np.array([relative_aging_rate(float(t), m.paper) for t in hs["median"]]),
+            cooling=pick(sensor.cooling, cooling.cooling),
+            bias=pick(sensor.bias, cooling.bias),
+            evidence_cooling=out["ec"],
+            evidence_sensor=out["es"],
+            balance=out["lead"] / DECIDE,
+            verdict=out["verdict"].astype(int),
+        )
+        self._trim(times[-1])
+        return result
+
+    def _trim(self, now: datetime) -> None:
+        keep = now - CONTEXT
+        if min(self.rows) >= keep:
+            return
+        # Filtre durumu son ölçüme bağlıdır; bağlam kırpılınca da `start` yeni uzunluktan hesaplanır.
+        self.rows = {t: r for t, r in self.rows.items() if t >= keep}
+        for trail in self.trail.values():
+            for t in [t for t in trail if t < keep]:
+                del trail[t]
+        cutoff = now - timedelta(minutes=DAY_MINUTES)
+        older = [i for i, (t, _, _) in enumerate(self.history) if t < cutoff]
+        if len(older) > 1:
+            del self.history[: older[-1]]  # 24 saatten önceki son değer taban olarak kalır
 
 
 # İkizin SWAPP'a gönderdiği türetilmiş sinyaller: ad, birim, Assessment alanı, Türkçe ve İngilizce açıklama.

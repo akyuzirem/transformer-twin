@@ -56,7 +56,7 @@ SWAPP_DIR=../watt2work-swapp uv run pytest tests/test_swapp_contract.py   # SWAP
 uv sync --group notebook                               # defterler için
 ```
 
-Yerel bir SWAPP'a ölçüm ve ikiz çıktısı göndermek, paneli SWAPP'ta yayımlamak için: [`docs/swapp-entegrasyon.md`](docs/swapp-entegrasyon.md).
+Yerel bir SWAPP'a ölçüm ve ikiz çıktısı göndermek (toplu ya da gerçek zamanlı), paneli SWAPP'ta yayımlamak için: [`docs/swapp-entegrasyon.md`](docs/swapp-entegrasyon.md).
 
 Arızalı bir dönem benzetmek:
 

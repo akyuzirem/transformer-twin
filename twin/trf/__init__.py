@@ -5,6 +5,7 @@ from .calibrate import Calibration, calibrate
 from .hotspot import HotSpotEstimate, HotSpotPrior, estimate_hot_spot
 from .kalman import (
     HYPOTHESES,
+    FilterState,
     GapError,
     KalmanResult,
     KalmanTuning,
@@ -20,6 +21,7 @@ from .observe import Observations, observations
 __all__ = [
     "HYPOTHESES",
     "Calibration",
+    "FilterState",
     "GapError",
     "HotSpotEstimate",
     "HotSpotPrior",
