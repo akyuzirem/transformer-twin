@@ -1,0 +1,57 @@
+{
+  "assets": [
+    {
+      "id": "trf-a",
+      "name": "Trafo ikizi demo (temsili)",
+      "kind": "site",
+      "technology": "grid",
+      "longitude": 32.85,
+      "latitude": 39.92,
+      "signals": [],
+      "attributes": {
+        "synthetic": true
+      }
+    },
+    {
+      "id": "ambient-1",
+      "name": "Ortam ölçümü",
+      "kind": "weather",
+      "longitude": 32.85,
+      "latitude": 39.92,
+      "signals": [
+        "air_temperature"
+      ]
+    },
+    {
+      "id": "transformer-1",
+      "name": "Dağıtım trafosu 1000 kVA ONAN",
+      "kind": "transformer",
+      "technology": "grid",
+      "longitude": 32.85,
+      "latitude": 39.92,
+      "signals": [
+        "load_current",
+        "top_oil_temperature"
+      ],
+      "attributes": {
+        "rated_kva": 1000,
+        "lv_voltage": 400,
+        "rated_lv_current": 1443.4,
+        "no_load_loss_w": 693,
+        "load_loss_w": 7600,
+        "cooling": "ONAN",
+        "insulation": "oil",
+        "paper": "kraft"
+      }
+    }
+  ],
+  "sources": [
+    {
+      "id": "trf-sim",
+      "equipment_ids": [
+        "ambient-1",
+        "transformer-1"
+      ]
+    }
+  ]
+}

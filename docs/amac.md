@@ -72,9 +72,12 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 - `plants/core` SWAPP'ın `plants/core` modülüyle aynı alanlara ve mesaj biçimine sahiptir.
   `tests/test_swapp_contract.py` bunu SWAPP'ın kendi koduyla karşılaştırır.
 - Mesajlar `swapp/v1/{site}/in/{source}/telemetry` konusuna gidecek biçimdedir; zaman UTC'dir.
-- **SWAPP'a taşırken yapılacaklar:** `plants/trf` klasörü taşınır; `plants/sites.py` içine `trf` tesis
-  tipi eklenir; kurulum paketine `transformer` ekipman türü eklenir. Bunlar SWAPP'a açılacak bir
-  PR'ın işidir ve birleştirme kararı SWAPP'ın sahibine aittir.
+- **Veri SWAPP'a kod değişikliği olmadan girer:** `transformer` türü kurulum paketiyle
+  (`swapp/trafo-paket.json`) kaydedilir, ölçümler `scripts/swapp_send.py` ile gönderilir. Yerel
+  SWAPP'ta denendi: [`docs/swapp-entegrasyon.md`](swapp-entegrasyon.md).
+- **Benzeticiyi SWAPP'ın içine taşımak istenirse:** `plants/trf` klasörü taşınır, `plants/sites.py`
+  içine `trf` tesis tipi eklenir. Bu SWAPP'a açılacak bir PR'ın işidir ve birleştirme kararı
+  SWAPP'ın sahibine aittir.
 
 ## Yol haritası
 
@@ -84,7 +87,7 @@ Proje bu depoda gelişir, ama SWAPP'a taşınabilecek biçimde yazılır:
 | 1 | Fiziği doğrulama | İlk paket: analitik çözüm ve sayfa ile karşılaştırma tamam; standart örneği bekliyor |
 | 2 | Sinyal kataloğu | Tamam: telemetride yalnızca ölçülen üç sinyal (`TransformerPlant.catalog`) |
 | 3 | Benzetici: sapmalar, gürültü, etiketli arızalar | Tamam; sensör ve arıza değerleri araştırma sonuçlarıyla güncellenecek |
-| 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | |
+| 4 | Veri hattı: SWAPP'ın yerel kurulumuna gönderme | Ölçümler gidiyor: paket, gönderici, geri okuma ve eşik alarmı yerel SWAPP'ta denendi (`docs/swapp-entegrasyon.md`); ikizin çıktıları (4d) sırada |
 | 5 | Kalibrasyon ve durum kestirimi (en küçük kareler, Kalman filtresi) | Tamam: en küçük kareler kalibrasyonu ve sıcak nokta aralığı (3. rapor); Kalman filtresi, "soğutma mı, sensör mü?" ayrımı ve veri kesintisi (4. rapor) |
 | 6 | Fizik + ML: yalnızca modelin açıklayamadığı fark üzerinde | |
 | 7 | Şebeke ve EMS: GES, BESS ve trafo birlikte (pandapower, Pyomo) | |
