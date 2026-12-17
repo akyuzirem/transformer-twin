@@ -266,7 +266,12 @@ Kış koşulu (ortalama 2 °C), 1 dakikalık adım. Soğutma, canlı başladıkt
 | Canlı döngü | Her dakika: ölçüm gönderme, SWAPP'tan okuma, ikizin adımı ve gönderimi yaklaşık 0,5 saniye |
 | Explorer | 14 etiketin hepsi "iyi" (önceki toplu gönderimde "bayat" görünüyordu) |
 | Panel | "Canlı" etiketi, grafik son 100 dakika |
-| Gece saatlerinde soğutma bozulması | Yük düşük (≈0,4 pu) olduğu için etkisi küçük: ilk 30 dakikada c 0,996'dan 1,000'e. Tespit yükün arttığı saatlerde beklenir; sonuç aşağıya eklenecek |
+| Gece saatlerinde soğutma bozulması | **2 saatte tespit edilmedi.** Deneme, oturumun 2 saatlik sınırında durduruldu (bozulma başladıktan 1 sa 45 dk sonra). O anda c 1,031 (gerçeği ≈1,13), tespit eşiğin 0,66 katı ve artıyordu; karar "yok". Yanlış alarm da yok |
+
+Gece sonucu beklenenle uyumlu ama kısa: yük düşükken (≈0,4 pu) ısıl direnç farkı sıcaklığa az yansır ve
+ikiz c'yi yavaş öğrenir. Toplu sınamada 1 dakikalık adımla soğutma tespiti 10–16 saat sürüyordu; 2 saat
+bu sürenin çok altında. Tespitin canlı kipte de gerçekleştiğini görmek için deneme gündüz yükünü kapsayan
+daha uzun bir süre (≥16 saat) çalıştırılmalı; bu oturumun araç sınırı buna izin vermedi.
 
 ## Sıradaki
 
