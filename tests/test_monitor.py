@@ -8,7 +8,7 @@ import pytest
 from plants.core import SensorDrift
 from plants.trf import CoolingDegradation, TransformerPlant, simulate
 from twin.trf import observations
-from twin.trf.monitor import OUTPUTS, VERDICT_SIGNAL, VERDICTS, Monitor, catalog, samples
+from twin.trf.monitor import OUTPUTS, STUCK_SIGNAL, VERDICT_SIGNAL, VERDICTS, Monitor, catalog, samples
 
 START = datetime(2026, 7, 1, tzinfo=UTC)
 DAY = timedelta(days=1)
@@ -59,8 +59,9 @@ def test_sensor_drift_is_explained_by_sensor_only():
 def test_samples_cover_the_catalog(healthy):
     out = samples("trf-a", healthy)
     specs = {s.signal: s for s in catalog()}
-    assert {s.signal for s in out} == set(specs) == {n for n, *_ in OUTPUTS} | {VERDICT_SIGNAL}
-    assert len(out) == len(healthy.times) * len(specs)
+    assert {s.signal for s in out} == set(specs) == {n for n, *_ in OUTPUTS} | {VERDICT_SIGNAL, STUCK_SIGNAL}
+    assert len(out) == len(healthy.times) * len(specs) + len(healthy.excluded)
+    assert not healthy.excluded  # sağlıklı sensör donmuş sayılmaz
     for s in out:
         assert s.unit == specs[s.signal].unit != ""  # SWAPP boş birimi reddeder
         assert s.derived and np.isfinite(s.value)
