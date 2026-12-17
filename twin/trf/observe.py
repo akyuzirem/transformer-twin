@@ -41,15 +41,20 @@ class Observations:
         )
 
 
-def observations(samples: list[Sample], rated_current: float, max_gap_factor: float = 1.5) -> Observations:
-    """Üç sinyalin de bulunduğu anları alır. Adım, olağan adımın `max_gap_factor` katını aşınca
-    yeni bir parça başlar: kesintinin ardından model durumu ölçümden yeniden kurulur."""
+def complete_rows(samples: list[Sample]) -> dict[datetime, dict[str, float]]:
+    """Üç sinyalin de iyi kaliteyle bulunduğu anlar: an → {current, theta_a, theta_o}."""
     rows: dict[datetime, dict[str, float]] = {}
     for s in samples:
         key = SIGNALS.get((s.equipment_id, s.signal))
         if key and s.value is not None and s.quality == "good":
             rows.setdefault(s.source_time, {})[key] = s.value
-    times = sorted(t for t, r in rows.items() if len(r) == len(SIGNALS))
+    return {t: r for t, r in sorted(rows.items()) if len(r) == len(SIGNALS)}
+
+
+def from_rows(
+    rows: dict[datetime, dict[str, float]], rated_current: float, max_gap_factor: float = 1.5
+) -> Observations:
+    times = sorted(rows)
     if len(times) < 2:
         raise ValueError("En az iki tam ölçüm anı gerekli")
     minutes = np.array([(t - times[0]).total_seconds() / 60 for t in times])
@@ -64,3 +69,9 @@ def observations(samples: list[Sample], rated_current: float, max_gap_factor: fl
         np.array([rows[t]["theta_o"] for t in times]),
         segment,
     )
+
+
+def observations(samples: list[Sample], rated_current: float, max_gap_factor: float = 1.5) -> Observations:
+    """Üç sinyalin de bulunduğu anları alır. Adım, olağan adımın `max_gap_factor` katını aşınca
+    yeni bir parça başlar: kesintinin ardından model durumu ölçümden yeniden kurulur."""
+    return from_rows(complete_rows(samples), rated_current, max_gap_factor)

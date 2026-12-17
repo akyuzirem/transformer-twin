@@ -87,6 +87,7 @@ class KalmanResult:
     innovation: np.ndarray  # ölçüm − tahmin (düzeltmeden önce)
     innovation_var: np.ndarray  # S = H P Hᵀ + R
     gradient: np.ndarray  # sıcak nokta − üst yağ, modelden (c'den bağımsız)
+    state: "FilterState | None" = None  # son ölçümden sonraki durum: filtreyi kaldığı yerden sürdürmek için
 
     @property
     def nis(self) -> np.ndarray:
@@ -127,9 +128,29 @@ class GapError:
         return float(np.interp(span, (0.0, *self.minutes), (0.0, *(e * e for e in self.rms))))
 
 
+@dataclass(frozen=True)
+class FilterState:
+    """Filtrenin bir ölçümden sonraki durumu. `run_filter(..., state=, start=)` ile sürdürülür."""
+
+    x: np.ndarray
+    P: np.ndarray
+    dh1: float
+    dh2: float
+
+
 def run_filter(
-    model: TwinModel, obs: Observations, tuning: KalmanTuning = KalmanTuning(), gap: GapError | None = None
+    model: TwinModel,
+    obs: Observations,
+    tuning: KalmanTuning = KalmanTuning(),
+    gap: GapError | None = None,
+    state: FilterState | None = None,
+    start: int = 0,
 ) -> KalmanResult:
+    """Filtreyi `obs` üzerinde koşar. Canlı kullanım için kaldığı yerden sürdürülebilir: `state`, `obs`
+    içindeki `start - 1`. ölçümden sonraki durumdur; sonuç yalnızca `start` ve sonrasını içerir. Önceki
+    ölçümler kesinti doldurma (dünün aynı saatleri) için bağlam olarak kalır."""
+    if (state is None) != (start == 0):
+        raise ValueError("Sürdürmek için hem durum hem başlangıç sırası gerekli")
     p = model.params
     T = RESISTANCE_T[model.winding]
     a_o = 1 / (p.k11 * p.tau_o)
@@ -139,12 +160,13 @@ def run_filter(
     r = tuning.measurement_std**2
     n = len(obs)
     usual = float(np.median(np.diff(obs.minutes))) if n > 1 else 0.0
+    count = n - start
 
-    xs = np.empty((n, N))
-    stds = np.empty((n, N))
-    innov = np.empty(n)
-    svar = np.empty(n)
-    grad = np.empty(n)
+    xs = np.empty((count, N))
+    stds = np.empty((count, N))
+    innov = np.empty(count)
+    svar = np.empty(count)
+    grad = np.empty(count)
 
     sb, sc = tuning.initial_bias_std, tuning.initial_cooling_std
     x = np.array([obs.theta_o[0], 1.0, 0.0, 0.0, 0.0])
@@ -155,8 +177,10 @@ def run_filter(
     F = np.eye(N)
     g0 = p.hgr * obs.K[0] ** p.y
     dh1, dh2 = p.k21 * g0, (p.k21 - 1) * g0
+    if state is not None:
+        x, P, dh1, dh2 = state.x.copy(), state.P.copy(), state.dh1, state.dh2
 
-    for i in range(n):
+    for i in range(start, n):
         if i > 0:
             span = obs.minutes[i] - obs.minutes[i - 1]
             steps = max(1, math.ceil(span / model.substep - 1e-9))
@@ -207,12 +231,15 @@ def run_filter(
         IKH = np.eye(N) - np.outer(gain, H)
         P = IKH @ P @ IKH.T + r * np.outer(gain, gain)  # Joseph biçimi: sayısal olarak simetrik kalır
 
-        xs[i] = x
-        stds[i] = np.sqrt(np.diag(P))
-        innov[i] = y
-        svar[i] = s
-        grad[i] = dh1 - dh2
-    return KalmanResult(list(obs.times), xs, stds, innov, svar, grad)
+        j = i - start
+        xs[j] = x
+        stds[j] = np.sqrt(np.diag(P))
+        innov[j] = y
+        svar[j] = s
+        grad[j] = dh1 - dh2
+    return KalmanResult(
+        list(obs.times[start:]), xs, stds, innov, svar, grad, FilterState(x.copy(), P.copy(), dh1, dh2)
+    )
 
 
 def log_likelihood(result: KalmanResult) -> np.ndarray:
