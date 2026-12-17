@@ -6,12 +6,14 @@ olduğunda kabul eder. Bu yüzden önce `package` ile paket yazılır, SWAPP onu
 ile gönderir. Ayrıntılar: docs/swapp-entegrasyon.md.
 """
 
+import http.cookiejar
 import json
 import urllib.request
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
+from datetime import datetime
 
-from plants.core import Sample
+from plants.core import Sample, SignalSpec
 
 from .model import AMBIENT, EQUIPMENT, TransformerPlant
 
@@ -29,11 +31,18 @@ def package(
     name: str = "Trafo ikizi demo (temsili)",
     longitude: float = 32.85,
     latitude: float = 39.92,
+    extra: dict[str, list[SignalSpec]] | None = None,
 ) -> dict:
-    """Saha, trafo ve ortam ekipmanı ile kaynağın ekipman yetkisi. Gizli bilgi içermez."""
+    """Saha, trafo ve ortam ekipmanı ile kaynakların ekipman yetkisi. Gizli bilgi içermez.
+
+    `extra` ek kaynakları ve gönderdikleri sinyalleri verir; örneğin ikizin türetilmiş sinyalleri
+    (`{"trf-twin": twin.trf.monitor.catalog()}`). Her kaynak yalnızca kendi sinyallerinin ekipmanına yetkilidir.
+    """
+    catalogs = {source: plant.catalog(), **(extra or {})}
     signals = defaultdict(list)
-    for spec in plant.catalog():
-        signals[spec.equipment_id].append(spec.signal)
+    for specs in catalogs.values():
+        for spec in specs:
+            signals[spec.equipment_id].append(spec.signal)
     r = plant.rating
     attributes = {
         EQUIPMENT: {
@@ -71,7 +80,11 @@ def package(
         }
         for equipment in sorted(signals)
     ]
-    return {"assets": assets, "sources": [{"id": source, "equipment_ids": sorted(signals)}]}
+    sources = [
+        {"id": s, "equipment_ids": sorted({spec.equipment_id for spec in specs})}
+        for s, specs in catalogs.items()
+    ]
+    return {"assets": assets, "sources": sources}
 
 
 def batches(
@@ -127,3 +140,69 @@ def send(
         for receipt in body.get("receipts", []):
             counts[receipt.get("result", "bilinmiyor")] += 1
     return dict(counts)
+
+
+class Session:
+    """SWAPP'a oturum açmış istemci: okuma (`series/query`) için. Parola ortamdan verilir."""
+
+    def __init__(self, url: str, username: str, password: str, timeout: float = 30):
+        self.url = url.rstrip("/")
+        self.timeout = timeout
+        self.opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+        )
+        self._post("/api/v1/session/login", {"username": username, "password": password})
+
+    def _post(self, path: str, body: dict) -> dict:
+        request = urllib.request.Request(
+            self.url + path, json.dumps(body).encode(), {"Content-Type": "application/json"}, method="POST"
+        )
+        with self.opener.open(request, timeout=self.timeout) as response:
+            return json.load(response)
+
+    def series(
+        self,
+        site_id: str,
+        equipment_id: str,
+        signal: str,
+        start: datetime,
+        end: datetime,
+        source: str | None = None,
+        epoch: str | None = None,
+        page: int = 10000,
+    ) -> list[Sample]:
+        """[start, end) aralığındaki ölçümler, zamana göre sıralı. `epoch` verilirse yalnız o deneme."""
+        out: dict[str, Sample] = {}
+        at = start
+        while True:
+            body = {
+                "site_id": site_id,
+                "equipment_id": equipment_id,
+                "signal": signal,
+                "start": at.isoformat(),
+                "end": end.isoformat(),
+                "order": "asc",
+                "limit": page,
+            }
+            if source:
+                body["source"] = source
+            rows = self._post("/api/v1/series/query", body)["samples"]
+            for x in rows:
+                if epoch and x.get("epoch") != epoch:
+                    continue
+                out[x["record_id"]] = Sample(
+                    site_id,
+                    equipment_id,
+                    signal,
+                    datetime.fromisoformat(x["source_time"].replace("Z", "+00:00")),
+                    x["value"],
+                    x["unit"],
+                    x["quality"],
+                )
+            if len(rows) < page:
+                break
+            last = datetime.fromisoformat(rows[-1]["source_time"].replace("Z", "+00:00"))
+            if last <= at:
+                raise RuntimeError("Aynı anda sayfa boyundan çok kayıt var; sayfa büyütülmeli")
+            at = last
+        return sorted(out.values(), key=lambda s: s.source_time)

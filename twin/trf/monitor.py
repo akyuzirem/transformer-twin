@@ -1,0 +1,210 @@
+"""İzleme: ikizin bütün adımlarını bir araya getirir ve çıktılarını sinyal olarak verir.
+
+Adımlar 3. ve 4. doğrulama raporlarındakiyle aynıdır:
+
+1. Sağlıklı olduğu bilinen bir pencerede kalibrasyon, model hatası ayarı, yeniliklerin ilintisi,
+   tespit eşiği ve veri kesintisi hatası öğrenilir (`Monitor.fit`).
+2. İzlenen pencerede üç varsayımın Kalman filtresi koşar. Son 24 saatin kanıtı eşiği aşınca
+   "bir şey değişti" denir. Hangi açıklamanın önde olduğu birikimli kanıta bakılarak söylenir (`assess`).
+3. Sıcak nokta, öne çıkan açıklamanın üst yağı üstüne kurulur. Sensör açıklaması öndeyse sensör
+   filtresi kullanılır, aksi halde soğutma filtresi. Üst yağ, c ve b de aynı filtreden gelir;
+   böylece panel tek bir tutarlı açıklama gösterir. Yaşlanma hızı medyandan hesaplanır.
+
+Yalnızca telemetri kullanılır; cevap anahtarı (`Run.truth`, `Run.labels`) hiçbir adımda okunmaz.
+"""
+
+import math
+from dataclasses import dataclass, replace
+from datetime import datetime
+
+import numpy as np
+
+from plants.core import Sample, SignalSpec
+from plants.trf.aging import relative_aging_rate
+from plants.trf.thermal import ThermalParams
+
+from .calibrate import Calibration, calibrate
+from .hotspot import HotSpotPrior, estimate_hot_spot
+from .kalman import (
+    HYPOTHESES,
+    GapError,
+    KalmanTuning,
+    learn_gap_error,
+    log_likelihood,
+    run_filter,
+    tune_oil_noise,
+)
+from .observe import EQUIPMENT, Observations
+
+DETECT_FLOOR = math.log(100)  # tespit eşiği en az 100:1; trafoya göre eğitim penceresinden büyütülür
+DECIDE = math.log(10)  # iki açıklama arasında 10:1
+VERDICTS = {"yok": 0, "belirsiz": 1, "sogutma": 2, "sensor": 3}
+DEFAULT_PRIOR = HotSpotPrior()
+
+
+def _evidence(cal: Calibration, obs: Observations, tunings: dict, inflate: float, gap=None) -> dict:
+    """Her varsayımın sağlıklıya göre birikimli kanıtı (log olabilirlik oranı), ilintiye göre küçültülmüş.
+    Filtre sonuçları da döner; aynı koşu sıcak nokta için yeniden kullanılır."""
+    runs = {k: run_filter(cal.model, obs, t, gap=gap) for k, t in tunings.items()}
+    ll = {k: np.cumsum(log_likelihood(r)) for k, r in runs.items()}
+    return {k: (ll[k] - ll["saglikli"]) / inflate for k in ("sogutma", "sensor")}, runs
+
+
+def _last_day(minutes: np.ndarray, e: dict) -> dict:
+    """Son 24 saatin kanıtı: birikimli kanıtın 24 saat önceki değerinden farkı."""
+    j = np.searchsorted(minutes, minutes - 1440)
+    return {k: v - np.where(j > 0, v[np.maximum(j - 1, 0)], 0.0) for k, v in e.items()}
+
+
+@dataclass
+class Assessment:
+    times: list[datetime]
+    measured_top_oil: np.ndarray
+    top_oil: np.ndarray  # öne çıkan açıklamanın filtresinden, sensör hatası ayıklanmış
+    top_oil_std: np.ndarray
+    hot_spot: np.ndarray  # medyan
+    hot_spot_low: np.ndarray  # %5
+    hot_spot_high: np.ndarray  # %95
+    aging_rate: np.ndarray  # medyan sıcak noktadan, anma koşullarına göre kat
+    cooling: np.ndarray  # ısıl direnç çarpanı c, öne çıkan açıklamanın filtresinden
+    bias: np.ndarray  # sensör sapması b, K, öne çıkan açıklamanın filtresinden
+    evidence_cooling: np.ndarray  # son 24 saatin kanıtı / tespit eşiği; 1'i aşınca tespit
+    evidence_sensor: np.ndarray
+    verdict: np.ndarray  # VERDICTS kodları
+
+    def verdict_name(self, i: int) -> str:
+        return {v: k for k, v in VERDICTS.items()}[int(self.verdict[i])]
+
+
+@dataclass
+class Monitor:
+    cal: Calibration
+    tunings: dict[str, KalmanTuning]
+    inflate: float
+    limit: float
+    gap: GapError
+    paper: str = "kraft"
+    prior: HotSpotPrior = DEFAULT_PRIOR
+
+    @classmethod
+    def fit(
+        cls,
+        train: Observations,
+        nominal: ThermalParams,
+        paper: str = "kraft",
+        prior: HotSpotPrior = DEFAULT_PRIOR,
+    ) -> "Monitor":
+        """Sağlıklı olduğu bilinen pencerede ikizin bütün ayarları."""
+        cal = calibrate(train, nominal)
+        q = tune_oil_noise(cal.model, train)
+        base = KalmanTuning(oil_per_day=q)
+        kf = run_filter(cal.model, train, base)
+        y = kf.innovation / np.sqrt(kf.innovation_var)
+        phi = float(np.corrcoef(y[:-1], y[1:])[0, 1])
+        inflate = (1 + phi) / (1 - phi)
+        tunings = {k: replace(t, oil_per_day=q) for k, t in HYPOTHESES.items()}
+        e, _ = _evidence(cal, train, tunings, inflate)
+        w = _last_day(train.minutes, e)
+        limit = max(DETECT_FLOOR, 2 * float(np.max(np.maximum(w["sogutma"], w["sensor"]))))
+        gap = learn_gap_error(cal.model, train, base)
+        return cls(cal, tunings, inflate, limit, gap, paper, prior)
+
+    def assess(self, obs: Observations, draws: int = 200, seed: int = 0) -> Assessment:
+        e, runs = _evidence(self.cal, obs, self.tunings, self.inflate, self.gap)
+        w = _last_day(obs.minutes, e)
+        detected = np.maximum.accumulate(np.maximum(w["sogutma"], w["sensor"]) > self.limit)
+        lead = e["sogutma"] - e["sensor"]
+        verdict = np.where(
+            ~detected,
+            VERDICTS["yok"],
+            np.where(
+                lead > DECIDE,
+                VERDICTS["sogutma"],
+                np.where(lead < -DECIDE, VERDICTS["sensor"], VERDICTS["belirsiz"]),
+            ),
+        )
+        use_sensor = verdict == VERDICTS["sensor"]
+        cooling, sensor = runs["sogutma"], runs["sensor"]
+        top_oil = np.where(use_sensor, sensor.top_oil, cooling.top_oil)
+        top_std = np.where(use_sensor, sensor.top_oil_std, cooling.top_oil_std)
+        estimates = {
+            k: estimate_hot_spot(
+                obs, self.cal, self.prior, draws, seed, top_oil=r.top_oil, top_oil_std=r.top_oil_std
+            )
+            for k, r in (("sogutma", cooling), ("sensor", sensor))
+        }
+
+        def pick(field):
+            return np.where(
+                use_sensor, getattr(estimates["sensor"], field), getattr(estimates["sogutma"], field)
+            )
+
+        median = pick("median")
+        return Assessment(
+            times=list(obs.times),
+            measured_top_oil=obs.theta_o,
+            top_oil=top_oil,
+            top_oil_std=top_std,
+            hot_spot=median,
+            hot_spot_low=pick("low"),
+            hot_spot_high=pick("high"),
+            aging_rate=np.array([relative_aging_rate(float(t), self.paper) for t in median]),
+            cooling=np.where(use_sensor, sensor.cooling, cooling.cooling),
+            bias=np.where(use_sensor, sensor.bias, cooling.bias),
+            evidence_cooling=w["sogutma"] / self.limit,
+            evidence_sensor=w["sensor"] / self.limit,
+            verdict=verdict,
+        )
+
+
+# İkizin SWAPP'a gönderdiği türetilmiş sinyaller: ad, birim, Assessment alanı, Türkçe ve İngilizce açıklama.
+OUTPUTS = (
+    ("twin_top_oil_temperature", "°C", "top_oil", "İkizin üst yağ kestirimi (sensör hatası ayıklanmış)",
+     "Twin top-oil estimate (sensor error removed)"),
+    ("hot_spot_temperature", "°C", "hot_spot", "Sıcak nokta kestirimi, medyan",
+     "Hot-spot estimate, median"),
+    ("hot_spot_temperature_p05", "°C", "hot_spot_low", "Sıcak nokta, %90 aralığın alt ucu",
+     "Hot spot, lower end of the 90% interval"),
+    ("hot_spot_temperature_p95", "°C", "hot_spot_high", "Sıcak nokta, %90 aralığın üst ucu",
+     "Hot spot, upper end of the 90% interval"),
+    ("relative_aging_rate", "pu", "aging_rate", "Bağıl yaşlanma hızı (1: anma koşulu)",
+     "Relative aging rate (1: rated condition)"),
+    ("cooling_resistance_factor", "pu", "cooling", "Isıl direnç çarpanı (1: kalibrasyondaki soğutma)",
+     "Thermal resistance factor (1: cooling as calibrated)"),
+    ("oil_sensor_bias", "K", "bias", "Üst yağ sensörünün kestirilen sapması",
+     "Estimated top-oil sensor bias"),
+    ("change_evidence_cooling", "pu", "evidence_cooling", "Son 24 saatte soğutma açıklamasının kanıtı / tespit eşiği",
+     "Last-24-hour evidence for a cooling change / detection threshold"),
+    ("change_evidence_sensor", "pu", "evidence_sensor", "Son 24 saatte sensör açıklamasının kanıtı / tespit eşiği",
+     "Last-24-hour evidence for a sensor change / detection threshold"),
+)  # fmt: skip
+VERDICT_SIGNAL = "change_verdict"
+DERIVATION = "Trafo ikizi: kalibrasyon, Kalman filtresi ve sıcak nokta (twin/trf/monitor.py)"
+
+
+def catalog() -> list[SignalSpec]:
+    specs = [
+        SignalSpec(EQUIPMENT, n, u, "derived", tr, en, derivation=DERIVATION) for n, u, _, tr, en in OUTPUTS
+    ]
+    specs.append(
+        SignalSpec(
+            EQUIPMENT,
+            VERDICT_SIGNAL,
+            "state",
+            "state",
+            "Ne değişti? 0 yok, 1 belirsiz, 2 soğutma, 3 sensör",
+            "What changed? 0 none, 1 undecided, 2 cooling, 3 sensor",
+            states=dict(VERDICTS),
+        )
+    )
+    return specs
+
+
+def samples(site_id: str, a: Assessment) -> list[Sample]:
+    """Değerlendirmeyi SWAPP'a gidecek türetilmiş ölçümlere çevirir."""
+    out = []
+    for i, at in enumerate(a.times):
+        for name, unit, field, _, _ in OUTPUTS:
+            out.append(Sample(site_id, EQUIPMENT, name, at, float(getattr(a, field)[i]), unit, derived=True))
+        out.append(Sample(site_id, EQUIPMENT, VERDICT_SIGNAL, at, float(a.verdict[i]), "state", derived=True))
+    return out

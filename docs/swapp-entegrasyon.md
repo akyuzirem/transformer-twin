@@ -86,13 +86,65 @@ Parolalar ve jeton depoda değil, yerel ve yalnızca sahibinin okuyabildiği bir
 - **Explorer, 5 dakikadan eski son ölçümü "bayat" (stale) sayar.** Geçmiş günlerin verisi Trend
   ekranında görünür, ama etiket sağlığı "bayat" görünür. Canlı görünen bir demo için gönderici
   ölçümleri gerçek zamanda (ya da hızlandırılmış ama "şimdi"ye yakın) göndermelidir. Bu sonraki iş.
-- SWAPP'ın filo haritası ve Atlas ekranı yalnızca üretim birimlerini gösterir. Trafo şimdilik
-  Explorer ve Trend ekranlarında görünür. Ayrı bir trafo paneli, ikizin türetilmiş sinyalleri
-  eklendikten sonra konuşulacak (4d).
+- SWAPP'ın filo haritası ve Atlas ekranı yalnızca üretim birimlerini gösterir. Trafo ve ikizin
+  sinyalleri Explorer ve Trend ekranlarında görünür. Ayrı bir trafo paneli sonraki iştir.
+
+## İkizin çıktıları (4d)
+
+İkiz SWAPP'a ikinci bir kaynak olarak bağlanır: `trf-twin`. Paketteki yetkisi yalnızca
+`transformer-1`dir. Çalışma sırası:
+
+1. Telemetriyi SWAPP'tan okur (`series/query`, oturumla). Benzeticiye ya da cevap anahtarına dokunmaz.
+   Trafodan bildiği tek şey etiket bilgileridir: anma akımı ve anma ısıl parametreleri.
+2. Sağlıklı olduğu bilinen pencerede ayarlanır (`twin/trf/monitor.py`, `Monitor.fit`). Ayarlananlar:
+   - kalibrasyon,
+   - model hatası,
+   - yeniliklerin ilintisi,
+   - trafoya özgü tespit eşiği,
+   - veri kesintisi hatası.
+3. Sonraki günleri izler (`Monitor.assess`) ve her ölçüm anı için aşağıdaki sinyalleri geri yazar.
+
+| Sinyal | Birim | Ne |
+|---|---|---|
+| `twin_top_oil_temperature` | °C | İkizin üst yağ kestirimi, sensör hatası ayıklanmış |
+| `hot_spot_temperature` | °C | Sıcak nokta, medyan |
+| `hot_spot_temperature_p05`, `_p95` | °C | Sıcak noktanın %90 aralığı |
+| `relative_aging_rate` | pu | Bağıl yaşlanma hızı (1: anma koşulu) |
+| `cooling_resistance_factor` | pu | Isıl direnç çarpanı c (1: kalibrasyondaki soğutma) |
+| `oil_sensor_bias` | K | Üst yağ sensörünün kestirilen sapması b |
+| `change_evidence_cooling`, `_sensor` | pu | Son 24 saatin kanıtı / tespit eşiği; 1'i aşınca tespit |
+| `change_verdict` | state | Ne değişti? 0 yok, 1 belirsiz, 2 soğutma, 3 sensör |
+
+Panelin tek bir tutarlı açıklama göstermesi için sıcak nokta, üst yağ, c ve b aynı filtreden gelir:
+
+- Sensör açıklaması öndeyse sensör filtresinden; o zaman c = 1 olur.
+- Aksi halde soğutma filtresinden; o zaman b = 0 olur.
+
+Komut:
+
+```bash
+export SWAPP_URL=http://127.0.0.1:8010 SWAPP_PROXY_TOKEN=... SWAPP_USER=engineer SWAPP_PASSWORD=...
+uv run python -m scripts.swapp_send gonder --baslangic 2026-12-01 --gun 16 --ortam 2 --sogutma 11 --epoch trf-demo-v2
+uv run python -m scripts.swapp_send ikiz --baslangic 2026-12-01 --egitim 2 10 --bitis 16 --veri-epoch trf-demo-v2
+```
+
+### Yerel SWAPP'ta denenenler
+
+Senaryo: kış (ortalama 2 °C). 11. günden itibaren soğutma 2 günde %10 bozuluyor.
+
+| Deneme | Sonuç |
+|---|---|
+| İkiz telemetriyi SWAPP'tan okudu | 6912 ölçüm, 16 gün |
+| İkizin çıktıları | 6 günde 864 an, 8640 değer; hepsi `accepted` |
+| Ne değişti? | Bozulma başladıktan 10 saat sonra tespit; karar "soğutma", c = 1,099 (gerçek 1,10), b = 0 |
+| İkizin kararına Explorer alarmı (`change_verdict > 0,5`) | Tespit anında açıldı, bozulma sürdüğü için açık kaldı |
+| İlk denemede `change_verdict` birimi boştu | SWAPP isteği reddetti (boş birim kabul edilmez); hiçbir satır yazılmadı. Birim, SWAPP'taki diğer durum sinyalleri gibi `state` yapıldı |
+
+Alarm denemesi için veri bugünden sonraya tarihlendi. Explorer kuralları yalnızca kural kurulduktan
+sonraki zamanlı ölçümlere baktığı için bu gerekiyor (yukarıdaki bulgu).
 
 ## Sıradaki
 
-- **4d:** İkizin çıktılarını türetilmiş sinyal olarak göndermek. Bunlar sıcak nokta (p5, p50, p95),
-  yaşlanma hızı, ikizin üst yağ tahmini, soğutma çarpanı `c`, sensör sapması `b` ve "ne değişti?"
-  kanıtıdır.
-- Gerçek zamanlı gönderim kipi: Explorer'da ölçümlerin "iyi" görünmesi ve alarmların canlı açılması için.
+- Gerçek zamanlı gönderim kipi. Benzetici ve ikiz "şimdi"yi izler; Explorer ölçümleri "iyi" gösterir,
+  alarmlar canlı açılır.
+- Panel: tasarımdaki trafo paneli, SWAPP'ın Artifact köprüsüyle (`swapp:series:query`) bu sinyalleri okur.
