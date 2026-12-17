@@ -36,7 +36,7 @@ kalibre edebilmek ve ileride SWAPP'a taşıyabilmek. Amaç, varsayımlar ve yol 
 | Klasör | İçerik |
 |---|---|
 | `plants/trf` | Yağlı trafo ısıl modeli (IEC 60076-7), yaşlanma, yük profilleri; sensörleri, sapmaları ve arızalarıyla SWAPP arayüzlü benzetici |
-| `twin/trf` | İkiz: telemetriyi okur, üst yağ parametrelerini kalibre eder, Kalman filtresiyle durumu izler ve "soğutma mı, sensör mü?" sorusunu tartar, sıcak noktayı belirsizlik aralığıyla kestirir (numpy, scipy) |
+| `twin/trf` | İkiz: telemetriyi okur, üst yağ parametrelerini kalibre eder, Kalman filtresiyle durumu izler ve "soğutma mı, sensör mü?" sorusunu tartar, sıcak noktayı belirsizlik aralığıyla kestirir; `monitor.py` bunları birleştirip SWAPP'a gidecek sinyallere çevirir (numpy, scipy) |
 | `plants/core` | SWAPP ile ortak sözleşme: ölçüm örneği, sinyal kataloğu, ilişkili gürültü, senaryolar, benzetim döngüsü |
 | `tests` | Analitik çözüm, yakınsama, birimler, sayfa ile karşılaştırma ve SWAPP sözleşmesi testleri |
 | `docs/dogrulama` | Doğrulama raporları |

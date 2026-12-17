@@ -30,8 +30,18 @@
       "longitude": 32.85,
       "latitude": 39.92,
       "signals": [
+        "change_evidence_cooling",
+        "change_evidence_sensor",
+        "change_verdict",
+        "cooling_resistance_factor",
+        "hot_spot_temperature",
+        "hot_spot_temperature_p05",
+        "hot_spot_temperature_p95",
         "load_current",
-        "top_oil_temperature"
+        "oil_sensor_bias",
+        "relative_aging_rate",
+        "top_oil_temperature",
+        "twin_top_oil_temperature"
       ],
       "attributes": {
         "rated_kva": 1000,
@@ -50,6 +60,12 @@
       "id": "trf-sim",
       "equipment_ids": [
         "ambient-1",
+        "transformer-1"
+      ]
+    },
+    {
+      "id": "trf-twin",
+      "equipment_ids": [
         "transformer-1"
       ]
     }

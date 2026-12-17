@@ -11,6 +11,7 @@ import pytest
 from plants.core import Sample
 from plants.trf import TransformerPlant, simulate
 from plants.trf.swapp import INGEST_PATH, MAX_BATCH, batches, package, send
+from twin.trf.monitor import catalog
 
 START = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -35,7 +36,9 @@ def test_package_grants_every_catalog_signal_to_the_source():
 def test_committed_package_matches_the_code():
     plant, _ = demo_run(1)
     committed = json.loads((Path(__file__).parents[1] / "swapp" / "trafo-paket.json").read_text())
-    assert committed == package(plant, "trf-sim")
+    assert committed == package(plant, "trf-sim", extra={"trf-twin": catalog()})
+    sources = {x["id"]: x["equipment_ids"] for x in committed["sources"]}
+    assert sources["trf-twin"] == ["transformer-1"]  # ikiz yalnızca trafoya yazar
 
 
 def test_batches_respect_the_swapp_limit():
