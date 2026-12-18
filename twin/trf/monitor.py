@@ -42,6 +42,9 @@ from .quality import StuckCheck
 
 DETECT_FLOOR = math.log(100)  # tespit eşiği en az 100:1; trafoya göre eğitim penceresinden büyütülür
 DECIDE = math.log(10)  # iki açıklama arasında 10:1
+# Sensör kararı sıcak noktayı düşürecekse (sensör yüksek okuyor, b > 0) istenen kanıt. Soğutma arızasını
+# sensör kayması sanmak gerçek ısınmayı gizler; bu yüzden o yönde daha güçlü kanıt aranır (4. rapor, Bulgu 3).
+SENSOR_LOWERS = math.log(100)
 VERDICTS = {"yok": 0, "belirsiz": 1, "sogutma": 2, "sensor": 3}
 DEFAULT_PRIOR = HotSpotPrior()
 
@@ -131,49 +134,65 @@ class Monitor:
         w = _last_day(obs.minutes, e)
         detected = np.maximum.accumulate(np.maximum(w["sogutma"], w["sensor"]) > self.limit)
         lead = e["sogutma"] - e["sensor"]
-        verdict = np.where(
-            ~detected,
-            VERDICTS["yok"],
-            np.where(
-                lead > DECIDE,
-                VERDICTS["sogutma"],
-                np.where(lead < -DECIDE, VERDICTS["sensor"], VERDICTS["belirsiz"]),
-            ),
-        )
-        use_sensor = verdict == VERDICTS["sensor"]
         cooling, sensor = runs["sogutma"], runs["sensor"]
-        top_oil = np.where(use_sensor, sensor.top_oil, cooling.top_oil)
-        top_std = np.where(use_sensor, sensor.top_oil_std, cooling.top_oil_std)
+        verdict = _verdicts(detected, lead, sensor.bias)
         estimates = {
             k: estimate_hot_spot(
                 obs, self.cal, self.prior, draws, seed, top_oil=r.top_oil, top_oil_std=r.top_oil_std
             )
             for k, r in (("sogutma", cooling), ("sensor", sensor))
         }
+        hs, use_sensor = _safe_side(verdict, estimates["sogutma"], estimates["sensor"])
 
-        def pick(field):
-            return np.where(
-                use_sensor, getattr(estimates["sensor"], field), getattr(estimates["sogutma"], field)
-            )
+        def pick(a, b):
+            return np.where(use_sensor, a, b)
 
-        median = pick("median")
         return Assessment(
             times=list(obs.times),
             measured_top_oil=obs.theta_o,
-            top_oil=top_oil,
-            top_oil_std=top_std,
-            hot_spot=median,
-            hot_spot_low=pick("low"),
-            hot_spot_high=pick("high"),
-            aging_rate=np.array([relative_aging_rate(float(t), self.paper) for t in median]),
-            cooling=np.where(use_sensor, sensor.cooling, cooling.cooling),
-            bias=np.where(use_sensor, sensor.bias, cooling.bias),
+            top_oil=pick(sensor.top_oil, cooling.top_oil),
+            top_oil_std=pick(sensor.top_oil_std, cooling.top_oil_std),
+            hot_spot=hs["median"],
+            hot_spot_low=hs["low"],
+            hot_spot_high=hs["high"],
+            aging_rate=np.array([relative_aging_rate(float(t), self.paper) for t in hs["median"]]),
+            cooling=pick(sensor.cooling, cooling.cooling),
+            bias=pick(sensor.bias, cooling.bias),
             evidence_cooling=w["sogutma"] / self.limit,
             evidence_sensor=w["sensor"] / self.limit,
             balance=lead / DECIDE,
             verdict=verdict,
             excluded=excluded,
         )
+
+
+def _verdicts(detected: np.ndarray, lead: np.ndarray, sensor_bias: np.ndarray) -> np.ndarray:
+    """Tespit ve birikimli kanıt farkından karar. Sensör açıklaması, ölçümü aşağı düzeltecekse
+    (`sensor_bias` > 0) `SENSOR_LOWERS`, yukarı düzeltecekse `DECIDE` kadar önde olmalıdır."""
+    need = np.where(sensor_bias > 0, SENSOR_LOWERS, DECIDE)
+    return np.where(
+        ~detected,
+        VERDICTS["yok"],
+        np.where(
+            lead > DECIDE,
+            VERDICTS["sogutma"],
+            np.where(lead < -need, VERDICTS["sensor"], VERDICTS["belirsiz"]),
+        ),
+    ).astype(int)
+
+
+def _safe_side(verdict: np.ndarray, cooling, sensor) -> tuple[dict[str, np.ndarray], np.ndarray]:
+    """Raporlanacak sıcak nokta ve hangi filtrenin kullanılacağı (True: sensör filtresi).
+
+    Karar soğutma ya da yoksa soğutma filtresi, sensörse sensör filtresi kullanılır. Belirsizken
+    (güvenli taraf) iki kestirimden sıcak olanı raporlanır; %90 aralığı ikisini de kapsar.
+    """
+    undecided = verdict == VERDICTS["belirsiz"]
+    use_sensor = (verdict == VERDICTS["sensor"]) | (undecided & (sensor.median > cooling.median))
+    hs = {f: np.where(use_sensor, getattr(sensor, f), getattr(cooling, f)) for f in ("median", "low", "high")}
+    hs["low"] = np.where(undecided, np.minimum(sensor.low, cooling.low), hs["low"])
+    hs["high"] = np.where(undecided, np.maximum(sensor.high, cooling.high), hs["high"])
+    return hs, use_sensor
 
 
 DAY_MINUTES = 1440.0
@@ -247,7 +266,7 @@ class LiveMonitor:
         lls = {name: log_likelihood(r) for name, r in runs.items()}
         times = obs.times[start:]
         n = len(times)
-        out = {f: np.empty(n) for f in ("ec", "es", "lead", "verdict")}
+        out = {f: np.empty(n) for f in ("ec", "es", "lead", "detected")}
         for j, at in enumerate(times):
             for name in self.ll:
                 self.ll[name] += lls[name][j]
@@ -257,15 +276,7 @@ class LiveMonitor:
             self.detected = self.detected or max(wc, ws) > m.limit
             lead = e[0] - e[1]
             out["ec"][j], out["es"][j], out["lead"][j] = wc / m.limit, ws / m.limit, lead
-            out["verdict"][j] = (
-                VERDICTS["yok"]
-                if not self.detected
-                else VERDICTS["sogutma"]
-                if lead > DECIDE
-                else VERDICTS["sensor"]
-                if lead < -DECIDE
-                else VERDICTS["belirsiz"]
-            )
+            out["detected"][j] = self.detected
         for name in self.trail:
             r = runs[name]
             self.trail[name].update(zip(times, zip(r.top_oil, r.top_oil_std, strict=True), strict=True))
@@ -280,14 +291,17 @@ class LiveMonitor:
             estimates[name] = estimate_hot_spot(
                 ctx, m.cal, m.prior, self.draws, self.seed, top_oil=arr[:, 0], top_oil_std=arr[:, 1]
             )
-        use_sensor = out["verdict"] == VERDICTS["sensor"]
-
-        def pick(name_s, name_c):
-            return np.where(use_sensor, name_s, name_c)
-
-        hs = {f: pick(getattr(estimates["sensor"], f)[tail], getattr(estimates["sogutma"], f)[tail])
-              for f in ("median", "low", "high")}  # fmt: skip
         cooling, sensor = runs["sogutma"], runs["sensor"]
+        verdict = _verdicts(out["detected"].astype(bool), out["lead"], sensor.bias)
+        tails = {
+            k: replace(e, median=e.median[tail], low=e.low[tail], high=e.high[tail])
+            for k, e in estimates.items()
+        }
+        hs, use_sensor = _safe_side(verdict, tails["sogutma"], tails["sensor"])
+
+        def pick(a, b):
+            return np.where(use_sensor, a, b)
+
         result = Assessment(
             times=list(times),
             measured_top_oil=obs.theta_o[start:],
@@ -302,7 +316,7 @@ class LiveMonitor:
             evidence_cooling=out["ec"],
             evidence_sensor=out["es"],
             balance=out["lead"] / DECIDE,
-            verdict=out["verdict"].astype(int),
+            verdict=verdict,
             excluded=excluded,
         )
         self._trim(times[-1])

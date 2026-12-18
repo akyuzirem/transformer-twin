@@ -114,6 +114,10 @@ beklediği değişime göre ayırır ve ikize vermez. `Monitor.fit` bunu kendisi
 `Assessment.excluded` içindedir, SWAPP'a `oil_sensor_stuck` olarak yazılır. Sonuçlar:
 [`docs/dogrulama/05-veri-kalitesi.md`](docs/dogrulama/05-veri-kalitesi.md).
 
+Karar güvenli tarafta kalır: açıklama belirsizken iki sıcak nokta kestiriminden yüksek olanı raporlanır;
+sıcak noktayı düşürecek bir "sensör kayması" kararı 10:1 yerine 100:1 kanıt ister. Sonuçlar:
+[`docs/dogrulama/06-guvenli-taraf.md`](docs/dogrulama/06-guvenli-taraf.md).
+
 ## Doğrulama
 
 Kayıp tabloları, ısıl katsayılar, toleranslar ve DGA sınırları standartların önerilerine dayanan başlangıç değerleridir. Tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.

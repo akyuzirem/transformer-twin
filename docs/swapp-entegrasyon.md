@@ -277,4 +277,4 @@ daha uzun bir süre (≥16 saat) çalıştırılmalı; bu oturumun araç sınır
 
 - Panelde canlı kipe uygun ayrıntılar: köprü en çok 100 ölçüm verir, 1 dakikalık adımda bu 100 dakikadır.
   Grafik için ikiz 10 dakikalık özet sinyaller de yazabilir.
-- 6. adım: veri kalitesi ön denetimi (donan sensör; [5. rapor](dogrulama/05-veri-kalitesi.md)), "güvenli taraf" kuralı, olay tanımları.
+- 6. adım: veri kalitesi ön denetimi (donan sensör; [5. rapor](dogrulama/05-veri-kalitesi.md)), "güvenli taraf" kuralı ([6. rapor](dogrulama/06-guvenli-taraf.md)), kış kalibrasyonunun güven aralığı.

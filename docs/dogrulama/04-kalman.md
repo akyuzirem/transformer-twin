@@ -212,8 +212,8 @@ saatlerinin ortalaması; buradaki kesinti ise gece, yükün sakin olduğu saatle
 - **Veri kalitesi ön denetimi:** donma, bayatlama, zaman damgası. Filtreden önce çalışmalı (Bulgu 4).
   Donma için yapıldı: [5. rapor](05-veri-kalitesi.md).
 - **"Hiçbiri uymuyor" çıktısı:** kazanan açıklamanın NIS'i de yüksekse "bilinmeyen" denmeli.
-- **Güvenli taraf kuralı:** belirsizken yüksek sıcak noktanın raporlanması. 6. adımda, olayların
-  tanımıyla birlikte yazılacak.
+- **Güvenli taraf kuralı:** belirsizken yüksek sıcak noktanın raporlanması. Yapıldı:
+  [6. rapor](06-guvenli-taraf.md).
 - **Açıklama hızları:** soğutma için 0,05/gün, sensör için 0,5 K/gün. Bunlar bir kaynağa dayanmıyor;
   araştırma 1 ve 2'nin sonuçlarıyla gözden geçirilecek. Sonuç bu hızlara bağlı; defterde alıştırma 3
   bunu gösteriyor.
