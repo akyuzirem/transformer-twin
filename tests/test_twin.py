@@ -12,6 +12,7 @@ from plants.core import DataGap
 from plants.trf import TransformerPlant, simulate
 from plants.trf.model import PRESETS
 from twin.trf import HotSpotPrior, TwinModel, calibrate, estimate_hot_spot, observations, predict_top_oil
+from twin.trf.model import loss_scale
 
 START = datetime(2026, 7, 1, tzinfo=UTC)
 DAY = timedelta(days=1)
@@ -54,6 +55,36 @@ def test_correlated_residuals_widen_the_interval():
     assert 0 < cal.phi < 1
     assert np.all(cal.std > cal.std_naive)
     assert cal.n_effective < cal.n
+
+
+def test_loss_scale_splits_resistive_and_stray_losses():
+    # 75 °C'de düzeltme yok; ısındıkça direnç kaybı artar, kaçak kayıp azalır.
+    for stray in (0.0, 0.1, 0.3):
+        assert loss_scale(TwinModel(None, stray=stray), 75.0) == pytest.approx(1.0)
+    hot, cold = 95.0, 35.0
+    for t in (hot, cold):
+        assert loss_scale(TwinModel(None, stray=0.0), t) == pytest.approx(np.sqrt((235 + t) / 310))
+    # Kaçak payı büyüdükçe sıcaklığa duyarlılık azalır: mevsimden etkilenme küçülür.
+    spread = [
+        loss_scale(TwinModel(None, stray=a), hot) - loss_scale(TwinModel(None, stray=a), cold)
+        for a in (0, 0.1, 0.2)
+    ]
+    assert spread[0] > spread[1] > spread[2] > 0
+    assert loss_scale(TwinModel(None, resistance=False), hot) == 1.0
+
+
+def test_interval_includes_systematic_sources():
+    # Gürültü aralığı veriyle daralır; sensör sınıf bandı ve kaçak kayıp payı daralmaz (7. rapor).
+    plant = TransformerPlant.preset("trf-a", START, seed=1)
+    r = simulate(plant, START, START + 8 * DAY, STEP)
+    cal = calibrate(observations(r.samples, RATED), plant.nominal_params)
+    assert np.all(cal.std_systematic > cal.std)
+    lo, hi = cal.interval("delta_theta_or")
+    lo_s, hi_s = cal.interval("delta_theta_or", systematic=False)
+    assert lo < lo_s < hi_s < hi
+    assert lo <= plant.true_params.delta_theta_or <= hi
+    narrow = calibrate(observations(r.samples, RATED), plant.nominal_params, stray_std=0.0, sensor_class="A")
+    assert narrow.std_systematic[0] < cal.std_systematic[0]
 
 
 def test_calibrated_twin_predicts_unseen_days():
