@@ -22,6 +22,12 @@ cevap anahtarını yalnızca sonuçları karşılaştırmak için okur.
 (tohumla %5–15) ve bunlar ısındıkça azalır. İkiz ile benzetici aynı modele dönmesin diye bu fark
 korunuyor.
 
+> **Sonradan değişti (6c, [7. rapor](07-mevsim.md)):** bu fark yazın kalibre edilen ikizin kışın alarm
+> vermesine yol açtı. İkiz artık kaçak kaybı da ayırıyor; payı deney raporundan alır, yoksa %10 varsayar.
+> Benzeticide pay hâlâ trafoya göre %5–15 arasında çekiliyor, yani fark daraldı ama kalktı değil.
+> Bu rapordaki sayılar eski modelle üretildi. Parametre aralıklarına artık sistematik kaynaklar da
+> ekleniyor (Bulgu 2 bununla çözüldü).
+
 ## Sonuçlar
 
 ### 1. Hangi parametreler kestirilebilir? (10 tohum)
@@ -144,7 +150,7 @@ Bunun bir tersi de var: arızanın içinde kalibre edilen parametreler arızanı
 - **Kalman filtresi:** sıcak noktayı anlık ölçümle güncelleyen durum kestirimi. Araştırma 4'ten sonra.
 - **Isınma deneyi raporu girişi:** Hgr ve R için raporlu önsel.
 - **Mevsim:** test penceresi eğitimle aynı mevsimde. Kışın ve yazın ayrı kalibrasyon gerekip gerekmediği
-  sınanmadı.
+  sınanmadı. Sınandı: [7. rapor](07-mevsim.md).
 - **Sensör arızaları:** kalibrasyon penceresinde donmuş ya da kayan bir sensör varsa ne olduğu sınanmadı.
   Kalibrasyondan önce veri kalitesi denetimi gerekiyor.
 - **Önsel bantları** (±%20, ±%30) bir kaynağa dayanmıyor; araştırma 2 ve 3 sonuçlanınca gözden geçirilecek.

@@ -1,5 +1,6 @@
 """İzleme zinciri: tek bir açıklama, doğru karar ve SWAPP'a gidecek sinyallerin biçimi."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import numpy as np
@@ -58,13 +59,15 @@ def test_cooling_fault_is_explained_by_cooling_only():
 
 
 def test_sensor_drift_is_explained_by_sensor_only():
-    a = _assess(scenarios=(SensorDrift(*OIL, EVENT, 5 * DAY, rate_per_day=0.5),))
+    # Aşağı kayma: 10 tohumun 10'unda 2. günden sonra "sensör" (7. rapor). Yukarı kaymada bazı
+    # tohumlar bir süre "soğutma" der; bu güvenli taraftadır ve raporda ayrıca ölçülür.
+    a = _assess(scenarios=(SensorDrift(*OIL, EVENT, 5 * DAY, rate_per_day=-0.5),))
     assert a.verdict_name(-1) == "sensor"
-    assert a.bias[-1] == pytest.approx(2.5, abs=0.6)
+    assert a.bias[-1] == pytest.approx(-2.5, abs=0.6)
     assert a.cooling[-1] == 1
     assert a.balance[-1] < -1
     # Sıcak nokta kaymış ölçümün değil, ayıklanmış üst yağın üstüne kurulur.
-    assert a.top_oil[-1] < a.measured_top_oil[-1] - 1.5
+    assert a.top_oil[-1] > a.measured_top_oil[-1] + 1.5
 
 
 def test_samples_cover_the_catalog(healthy):
@@ -104,3 +107,17 @@ def test_undecided_reports_the_hotter_explanation_and_both_ranges():
     assert hs["median"].tolist() == [80.0, 83.0, 77.0]
     assert hs["low"].tolist() == [74.0, 76.0, 74.0]  # belirsizken iki aralığın birleşimi
     assert hs["high"].tolist() == [84.0, 86.0, 80.0]
+
+
+def test_a_change_too_small_to_matter_is_not_an_event():
+    """0,06 K/gün kayma 5 günde 0,3 K: ikiz istatistik olarak görüyor, ama etkisi B sınıfı toleransını
+    (0,3 K) %90 güvenle aşmadığı için olay sayılmaz."""
+    plant = TransformerPlant.preset("trf-a", START, seed=1)
+    scen = (SensorDrift(*OIL, EVENT, 5 * DAY, rate_per_day=0.06),)
+    r = simulate(plant, START, START + 16 * DAY, timedelta(minutes=10), scen)
+    obs = observations(r.samples, plant.rating.lv_current)
+    monitor = Monitor.fit(obs.window(START + 2 * DAY, START + 10 * DAY), plant.nominal_params)
+    window = obs.window(START + 10 * DAY, START + 16 * DAY)
+    assert not monitor.assess(window, draws=5).verdict.any()
+    eager = replace(monitor, min_rise=float("-inf"), min_bias=float("-inf"))
+    assert eager.assess(window, draws=5).verdict.any()

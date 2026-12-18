@@ -37,7 +37,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .model import REFERENCE_C, RESISTANCE_T, TwinModel
+from .model import TwinModel, loss_scale
 from .observe import Observations
 
 MINUTES_PER_DAY = 1440.0
@@ -152,7 +152,6 @@ def run_filter(
     if (state is None) != (start == 0):
         raise ValueError("Sürdürmek için hem durum hem başlangıç sırası gerekli")
     p = model.params
-    T = RESISTANCE_T[model.winding]
     a_o = 1 / (p.k11 * p.tau_o)
     a_1 = 1 / (p.k22 * p.tau_w)
     a_2 = 1 / (p.tau_o / p.k22)
@@ -204,9 +203,7 @@ def run_filter(
                     Kk = K0 + (obs.K[i] - K0) * f
                     tak = t0 + (obs.theta_a[i] - t0) * f
                 theta_o, c = x[0], x[1]
-                if model.resistance:
-                    theta_w = theta_o + (dh1 - dh2) / 2
-                    Kk *= math.sqrt((T + theta_w) / (T + REFERENCE_C))
+                Kk *= loss_scale(model, theta_o + (dh1 - dh2) / 2)
                 rise = ((1 + Kk * Kk * p.R) / (1 + p.R)) ** p.x * p.delta_theta_or
                 g = p.hgr * Kk**p.y
                 # c ısıl direnç çarpanı: Δθor = P·Rth ve τo = C·Rth, ikisi de c katına çıkar.

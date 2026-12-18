@@ -4,8 +4,11 @@ Benzeticiden bağımsız bir yazımdır; aynı standardın denklemlerini ölçü
 
 - Ölçümler arasında yük ve hava doğrusal olarak ara değerlenir; fizik 1 dakikalık adımla ilerler.
 - Her parçanın başında üst yağ durumu ölçümden alınır (ölçülen değer, sensör sapması düzeltilerek).
-- Yük kaybı sargı sıcaklığıyla artar: K²R terimi (T + θw)/(T + 75) katına çıkar. İkiz kaçak kayıpları
-  ayırmaz, bütün yük kaybını direnç kaybı sayar; benzetici ayırır. Bu bilinçli bir model farkıdır.
+- Yük kaybı sargı sıcaklığıyla değişir (IEC 60076-1'in 75 °C'ye düzeltmesi): direnç kaybı
+  (T + θw)/(T + 75) katına çıkar, kaçak ve girdap kayıpları aynı oranda azalır. Kaçak kaybın payı
+  fabrika deney raporundan gelir: (ölçülen yük kaybı − I²R) / ölçülen yük kaybı. Rapor yoksa %10
+  varsayılır. Bu ayrım olmadan yazın kalibre edilen ikiz kışın 0,3–0,4 K sapıyor ve alarm veriyordu
+  (docs/dogrulama/07-mevsim.md). Benzeticide pay trafoya göre %5–15 arasında çekilir; ikiz onu bilmez.
 """
 
 import math
@@ -19,6 +22,7 @@ from .observe import Observations
 
 RESISTANCE_T = {"copper": 235.0, "aluminium": 225.0}
 REFERENCE_C = 75.0
+DEFAULT_STRAY = 0.10  # deney raporu yoksa kaçak ve girdap kaybının anma yük kaybındaki payı
 
 
 @dataclass(frozen=True)
@@ -28,6 +32,18 @@ class TwinModel:
     resistance: bool = True
     winding: str = "copper"
     substep: float = 1.0  # dk
+    stray: float = DEFAULT_STRAY  # kaçak ve girdap kaybının 75 °C'deki yük kaybındaki payı
+
+
+def loss_scale(model: TwinModel, theta_w: float) -> float:
+    """Yük kaybının sargı sıcaklığına göre katsayısının karekökü: K bununla çarpılır.
+
+    c = (1 − a)·(T + θw)/(T + 75) + a·(T + 75)/(T + θw), a kaçak kayıp payı.
+    """
+    if not model.resistance:
+        return 1.0
+    ratio = (RESISTANCE_T[model.winding] + theta_w) / (RESISTANCE_T[model.winding] + REFERENCE_C)
+    return math.sqrt((1 - model.stray) * ratio + model.stray / ratio)
 
 
 def predict_top_oil(model: TwinModel, obs: Observations) -> tuple[np.ndarray, np.ndarray]:
@@ -36,7 +52,6 @@ def predict_top_oil(model: TwinModel, obs: Observations) -> tuple[np.ndarray, np
     Üst yağ, ölçülen değer cinsinden verilir (sapma eklenmiş); ölçümle doğrudan karşılaştırılır.
     """
     p = model.params
-    T = RESISTANCE_T[model.winding]
     a_o = 1 / (p.k11 * p.tau_o)
     a_1 = 1 / (p.k22 * p.tau_w)
     a_2 = 1 / (p.tau_o / p.k22)
@@ -57,9 +72,7 @@ def predict_top_oil(model: TwinModel, obs: Observations) -> tuple[np.ndarray, np
                 f = k / n
                 Kk = K0 + (K - K0) * f
                 tak = t0 + (ta - t0) * f
-                if model.resistance:
-                    theta_w = theta_o + (dh1 - dh2) / 2
-                    Kk *= math.sqrt((T + theta_w) / (T + REFERENCE_C))
+                Kk *= loss_scale(model, theta_o + (dh1 - dh2) / 2)
                 rise = ((1 + Kk * Kk * p.R) / (1 + p.R)) ** p.x * p.delta_theta_or
                 g = p.hgr * Kk**p.y
                 theta_o += h * a_o * (rise - (theta_o - tak))

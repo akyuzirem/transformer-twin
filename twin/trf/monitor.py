@@ -30,6 +30,7 @@ from .kalman import (
     HYPOTHESES,
     FilterState,
     GapError,
+    KalmanResult,
     KalmanTuning,
     _without,
     learn_gap_error,
@@ -37,6 +38,7 @@ from .kalman import (
     run_filter,
     tune_oil_noise,
 )
+from .model import DEFAULT_STRAY
 from .observe import EQUIPMENT, Observations, complete_rows, from_rows
 from .quality import StuckCheck
 
@@ -45,6 +47,12 @@ DECIDE = math.log(10)  # iki açıklama arasında 10:1
 # Sensör kararı sıcak noktayı düşürecekse (sensör yüksek okuyor, b > 0) istenen kanıt. Soğutma arızasını
 # sensör kayması sanmak gerçek ısınmayı gizler; bu yüzden o yönde daha güçlü kanıt aranır (4. rapor, Bulgu 3).
 SENSOR_LOWERS = math.log(100)
+# Olay tanımı (docs/dogrulama/07-mevsim.md). Kanıt eşiği yalnızca "fark var mı?" sorar; ikiz 0,1 K'lik
+# farkları bile ayırt edebiliyor. Ama mevsim, kaçak kayıp payı ya da sensör toleransının sıcaklıkla
+# değişmesi bu kadar küçük farklar doğurur. Bu yüzden bir değişiklik ancak şu büyüklükteyse olaydır:
+MIN_RISE = 1.0  # K: soğutma, anma yükünde üst yağ artışını en az bu kadar değiştirmeli
+MIN_BIAS = 0.3  # K: sensör en az bu kadar kaymalı; IEC 60751 B sınıfının en dar toleransı
+Z90 = 1.645  # etkinin olay büyüklüğünü %90 güvenle aştığı söylenebilmeli
 VERDICTS = {"yok": 0, "belirsiz": 1, "sogutma": 2, "sensor": 3}
 DEFAULT_PRIOR = HotSpotPrior()
 
@@ -96,6 +104,17 @@ class Monitor:
     paper: str = "kraft"
     prior: HotSpotPrior = DEFAULT_PRIOR
     quality: StuckCheck | None = None  # donan sensör ön denetimi; None: denetim yok
+    # Olay tanımı: istatistik eşiği aşan bir değişiklik ancak bu büyüklükteyse olay sayılır.
+    min_rise: float = MIN_RISE
+    min_bias: float = MIN_BIAS
+
+    def relevant(self, cooling: KalmanResult, sensor: KalmanResult) -> tuple[np.ndarray, np.ndarray]:
+        """Soğutma filtresinin c'si ve sensör filtresinin b'si pratikte önemli mi? Etki, %90 güvenle
+        (kestirim − 1,645·std) olay büyüklüğünü aşmalı."""
+        d = self.cal.model.params.delta_theta_or
+        rise = (cooling.x[:, 1] - 1 - Z90 * cooling.std[:, 1]) * d
+        bias = np.abs(sensor.x[:, 3]) - Z90 * sensor.std[:, 3]
+        return rise >= self.min_rise, bias >= self.min_bias
 
     @classmethod
     def fit(
@@ -104,9 +123,11 @@ class Monitor:
         nominal: ThermalParams,
         paper: str = "kraft",
         prior: HotSpotPrior = DEFAULT_PRIOR,
+        stray: float = DEFAULT_STRAY,
     ) -> "Monitor":
-        """Sağlıklı olduğu bilinen pencerede ikizin bütün ayarları."""
-        cal = calibrate(train, nominal)
+        """Sağlıklı olduğu bilinen pencerede ikizin bütün ayarları. `stray`: kaçak kayıp payı, deney
+        raporundan (yük kaybı − I²R) / yük kaybı; rapor yoksa varsayılan."""
+        cal = calibrate(train, nominal, stray=stray)
         q = tune_oil_noise(cal.model, train)
         base = KalmanTuning(oil_per_day=q)
         kf = run_filter(cal.model, train, base)
@@ -132,7 +153,9 @@ class Monitor:
         obs, excluded = self.screen(obs)
         e, runs = _evidence(self.cal, obs, self.tunings, self.inflate, self.gap)
         w = _last_day(obs.minutes, e)
-        detected = np.maximum.accumulate(np.maximum(w["sogutma"], w["sensor"]) > self.limit)
+        big_c, big_b = self.relevant(runs["sogutma"], runs["sensor"])
+        event = ((w["sogutma"] > self.limit) & big_c) | ((w["sensor"] > self.limit) & big_b)
+        detected = np.maximum.accumulate(event)
         lead = e["sogutma"] - e["sensor"]
         cooling, sensor = runs["sogutma"], runs["sensor"]
         verdict = _verdicts(detected, lead, sensor.bias)
@@ -267,13 +290,14 @@ class LiveMonitor:
         times = obs.times[start:]
         n = len(times)
         out = {f: np.empty(n) for f in ("ec", "es", "lead", "detected")}
+        big_c, big_b = m.relevant(runs["sogutma"], runs["sensor"])
         for j, at in enumerate(times):
             for name in self.ll:
                 self.ll[name] += lls[name][j]
             e = tuple((self.ll[h] - self.ll["saglikli"]) / m.inflate for h in ("sogutma", "sensor"))
             self.history.append((at, *e))
             wc, ws = self._windowed(at, e)
-            self.detected = self.detected or max(wc, ws) > m.limit
+            self.detected = self.detected or bool((wc > m.limit and big_c[j]) or (ws > m.limit and big_b[j]))
             lead = e[0] - e[1]
             out["ec"][j], out["es"][j], out["lead"][j] = wc / m.limit, ws / m.limit, lead
             out["detected"][j] = self.detected
