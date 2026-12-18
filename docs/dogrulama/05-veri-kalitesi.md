@@ -109,6 +109,9 @@ Bu, 4. raporun sağlıklı satırındaki "+5 gün: 1/10" ile aynı bulgudur, ver
 Olası nedeni, eğitim penceresinin (8 gün) mevsim içindeki yavaş değişimi tam taşımamasıdır. 6c
 (kalibrasyonun aşırı güveni) ile birlikte ele alınacak.
 
+> **Sonradan (6c, [7. rapor](07-mevsim.md)):** asıl neden ikizin kaçak kayıpları ayırmamasıydı. Yeni
+> modelle bu yanlış alarm yok ve donma satırlarında ilk karar 10/10 "değişiklik yok".
+
 ## Sınırlar
 
 - **Yalnızca tam tekrarı yakalar.** Veri toplayıcının son değeri tutması ya da sensörün kilitlenmesi

@@ -118,6 +118,12 @@ Karar güvenli tarafta kalır: açıklama belirsizken iki sıcak nokta kestirimi
 sıcak noktayı düşürecek bir "sensör kayması" kararı 10:1 yerine 100:1 kanıt ister. Sonuçlar:
 [`docs/dogrulama/06-guvenli-taraf.md`](docs/dogrulama/06-guvenli-taraf.md).
 
+İkiz mevsimden etkilenmez: yük kaybını direnç ve kaçak kayıp olarak ayırır (pay deney raporundan:
+`Monitor.fit(..., stray=...)`, yoksa %10). Bir değişiklik ancak pratikte önemliyse olay sayılır:
+soğutma anma yükünde üst yağı en az 1 K, sensör en az 0,3 K değiştirmeli. Kalibrasyon aralıkları
+sensörün sınıf bandını ve kaçak kayıp payının belirsizliğini de içerir. Sonuçlar:
+[`docs/dogrulama/07-mevsim.md`](docs/dogrulama/07-mevsim.md).
+
 ## Doğrulama
 
 Kayıp tabloları, ısıl katsayılar, toleranslar ve DGA sınırları standartların önerilerine dayanan başlangıç değerleridir. Tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.

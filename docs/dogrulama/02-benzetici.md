@@ -29,8 +29,10 @@ Bant sınırı yaklaşık üç standart sapma sayılır. Böylece aynı sensör 
 **Standart modelde olmayan fizik.** IEC 60076-7 modeli yük kaybını sabit kabul eder. Gerçekte sargı
 direnci sıcaklıkla artar ve direnç kaybı onunla birlikte artar; kaçak ve girdap kayıpları ise azalır. Benzetici bunu, K akımını K·√c akımına
 eşdeğer sayarak hem yağ hem sargı terimine uygular. Ortalama sargı sıcaklığı θw için üst yağ ile sıcak
-noktanın ortalaması alınır; bu bir yaklaşıklamadır. 5. adımda ikize de direnç düzeltmesi eklendi, ama
-kaçak kayıp ayrımı yalnızca benzeticide var: model farkı korunuyor.
+noktanın ortalaması alınır; bu bir yaklaşıklamadır. 5. adımda ikize de direnç düzeltmesi eklendi.
+6c'de ikiz kaçak kayıp ayrımını da aldı ([7. rapor](07-mevsim.md)), ama payı sabit %10 sayıyor
+(deney raporu yokken); benzeticide pay trafoya göre %5–15 arasında. Model farkı bu değer farkı olarak
+korunuyor.
 
 ## Telemetri ve cevap anahtarı
 

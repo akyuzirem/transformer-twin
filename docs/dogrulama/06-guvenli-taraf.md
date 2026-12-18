@@ -96,3 +96,7 @@ kapsayıp kapsamadığı 6c'de (kalibrasyonun aşırı güveni) ele alınacak.
   ya da yerinde bir el termometresi okuması (4. rapor).
 - Sağlıklı durumdaki tek yanlış alarm (tohum 5, olaydan 4,7 gün sonra "soğutma") bu kuraldan
   etkilenmez; 5. rapordaki Bulgu 4 ile aynıdır.
+
+> **Sonradan (6c, [7. rapor](07-mevsim.md)):** ikiz kaçak kayıpları ayırınca soğutma arızasının
+> "sensör" sanıldığı durum kuralsız da ortaya çıkmıyor. Kural yine yerinde; sınama yeni modelle
+> yeniden çalıştırıldı.
