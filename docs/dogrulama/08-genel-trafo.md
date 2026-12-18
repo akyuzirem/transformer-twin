@@ -57,9 +57,17 @@ Ayrıntılı tablolar aşağıda. Öne çıkanlar:
 4. **Güneş yükü sorunsuz.** Gece yükün sıfıra yakın olması ikizin işini bozmuyor; sabah ve akşamki hızlı
    değişim öğrenmeye yardım ediyor.
 
-## Bulunan ve düzeltilen hata
+## Bulunan ve düzeltilen hatalar
 
-Güneş yükünde, gece saatlerinde ikizin Kalman filtresi uyarı verdi: veri aralıkları günlük biçimle
+**Sensör kayması "soğutma" sanılabiliyordu.** SWAPP için GES istasyon trafosu kaydı hazırlanırken, düşük
+okumaya kayan bir sensör iki trafoda birkaç saat "soğutma bozuluyor" kararı aldı. Bunun nedeni, düşük
+okuyan sensörün "soğutma daha iyi" (c < 1) diye de açıklanabilmesiydi. Karar yalnız soğutma açıklaması
+kazandığı için veriliyordu; c'nin yönüne bakılmıyordu. Artık "soğutma bozuluyor" demek için ısıl direncin
+gerçekten artmış olması da gerekiyor; yoksa karar "belirsiz" kalıyor (`twin/trf/monitor.py`). Düzeltmeden
+sonra iki tarama yeniden koşuldu ve tablolar birebir aynı çıktı: bu matriste hiçbir doğru tespit
+kaybolmadı.
+
+**Gece yükü eksiye inebiliyordu.** Güneş yükünde, gece saatlerinde ikizin Kalman filtresi uyarı verdi: veri aralıkları günlük biçimle
 doldurulurken yük sıfırın altına inebiliyordu. Eksi yükün kesirli üssü tanımsızdır (`NaN`). Akım eksi
 olamayacağı için yük artık sıfırda kesiliyor (`twin/trf/kalman.py`). Düzeltmeden önce ve sonra tablodaki
 sayılar aynı çıktı; hata sonuçlara sızmamıştı ama bir gün sızabilirdi.
