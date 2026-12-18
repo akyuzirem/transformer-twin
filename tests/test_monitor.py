@@ -8,7 +8,18 @@ import pytest
 from plants.core import SensorDrift
 from plants.trf import CoolingDegradation, TransformerPlant, simulate
 from twin.trf import observations
-from twin.trf.monitor import OUTPUTS, STUCK_SIGNAL, VERDICT_SIGNAL, VERDICTS, Monitor, catalog, samples
+from twin.trf.hotspot import HotSpotEstimate
+from twin.trf.monitor import (
+    OUTPUTS,
+    STUCK_SIGNAL,
+    VERDICT_SIGNAL,
+    VERDICTS,
+    Monitor,
+    _safe_side,
+    _verdicts,
+    catalog,
+    samples,
+)
 
 START = datetime(2026, 7, 1, tzinfo=UTC)
 DAY = timedelta(days=1)
@@ -68,3 +79,28 @@ def test_samples_cover_the_catalog(healthy):
     assert specs[VERDICT_SIGNAL].states == VERDICTS
     message = out[0].to_swapp(source="trf-twin", epoch="e1")
     assert message["equipment_id"] == "transformer-1"
+
+
+def test_sensor_verdict_that_lowers_the_hot_spot_needs_stronger_evidence():
+    """Sensör yüksek okuyor (b > 0) derse sıcak nokta düşer: 10:1 yetmez, 100:1 gerekir."""
+    detected = np.ones(4, dtype=bool)
+    lead = -np.array([0.5, 1.5, 3.0, 5.0])  # soğutma − sensör, log
+    up = _verdicts(detected, lead, np.full(4, 1.0))
+    down = _verdicts(detected, lead, np.full(4, -1.0))
+    names = {v: k for k, v in VERDICTS.items()}
+    assert [names[v] for v in up] == ["belirsiz", "belirsiz", "belirsiz", "sensor"]
+    assert [names[v] for v in down] == ["belirsiz", "belirsiz", "sensor", "sensor"]
+    assert (_verdicts(~detected, lead, np.ones(4)) == VERDICTS["yok"]).all()
+    assert (_verdicts(detected, -lead, np.ones(4)) >= VERDICTS["belirsiz"]).all()
+
+
+def test_undecided_reports_the_hotter_explanation_and_both_ranges():
+    est = lambda m, lo, hi: HotSpotEstimate([], np.array(m), np.array(lo), np.array(hi))  # noqa: E731
+    cooling = est([80.0, 80.0, 80.0], [76.0, 76.0, 76.0], [84.0, 84.0, 84.0])
+    sensor = est([77.0, 83.0, 77.0], [74.0, 79.0, 74.0], [80.0, 86.0, 80.0])
+    verdict = np.array([VERDICTS["belirsiz"], VERDICTS["belirsiz"], VERDICTS["sensor"]])
+    hs, use_sensor = _safe_side(verdict, cooling, sensor)
+    assert use_sensor.tolist() == [False, True, True]
+    assert hs["median"].tolist() == [80.0, 83.0, 77.0]
+    assert hs["low"].tolist() == [74.0, 76.0, 74.0]  # belirsizken iki aralığın birleşimi
+    assert hs["high"].tolist() == [84.0, 86.0, 80.0]
