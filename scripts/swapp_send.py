@@ -30,7 +30,7 @@ from pathlib import Path
 from plants.trf import PRESETS, CoolingDegradation, Overload, TransformerPlant, simulate
 from plants.trf.swapp import Session, package, send
 from twin.trf import observations
-from twin.trf.monitor import Monitor, catalog, samples
+from twin.trf.monitor import Monitor, Summarizer, catalog, samples
 
 SITE = "trf-a"
 SOURCE = "trf-sim"
@@ -129,7 +129,7 @@ def twin(a, url: str, token: str, start: datetime) -> int:
     train = obs.window(start + timedelta(days=a.egitim[0]), start + timedelta(days=a.egitim[1]))
     monitor = Monitor.fit(train, nameplate.nominal_params, paper=nameplate.paper)
     result = monitor.assess(obs.window(start + timedelta(days=a.egitim[1]), end), draws=a.cekilis)
-    out = samples(SITE, result)
+    out = samples(SITE, result) + Summarizer(SITE).add(result)  # özet: yalnız biten 15 dk pencereler
     counts = send(out, url, token, TWIN_SOURCE, a.epoch)
     print(
         f"{len(telemetry)} ölçüm okundu, ikiz {len(result.times)} an için {len(out)} değer gönderdi:",

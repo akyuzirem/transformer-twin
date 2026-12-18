@@ -16,7 +16,7 @@ Yalnızca telemetri kullanılır; cevap anahtarı (`Run.truth`, `Run.labels`) hi
 import bisect
 import math
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import numpy as np
 
@@ -89,6 +89,7 @@ class Assessment:
     verdict: np.ndarray  # VERDICTS kodları
     # donmuş sayılıp ikize verilmeyen üst yağ ölçümleri
     excluded: list[datetime] = field(default_factory=list)
+    ambient: np.ndarray = field(default_factory=lambda: np.empty(0))  # ölçülen dış hava, °C
 
     def verdict_name(self, i: int) -> str:
         return {v: k for k, v in VERDICTS.items()}[int(self.verdict[i])]
@@ -172,6 +173,7 @@ class Monitor:
 
         return Assessment(
             times=list(obs.times),
+            ambient=obs.theta_a,
             measured_top_oil=obs.theta_o,
             top_oil=pick(sensor.top_oil, cooling.top_oil),
             top_oil_std=pick(sensor.top_oil_std, cooling.top_oil_std),
@@ -328,6 +330,7 @@ class LiveMonitor:
 
         result = Assessment(
             times=list(times),
+            ambient=obs.theta_a[start:],
             measured_top_oil=obs.theta_o[start:],
             top_oil=pick(sensor.top_oil, cooling.top_oil),
             top_oil_std=pick(sensor.top_oil_std, cooling.top_oil_std),
@@ -417,7 +420,7 @@ def catalog() -> list[SignalSpec]:
             states={"saglam": 0, "donmus": 1},
         )
     )
-    return specs
+    return specs + summary_catalog()
 
 
 def samples(site_id: str, a: Assessment) -> list[Sample]:
@@ -432,3 +435,70 @@ def samples(site_id: str, a: Assessment) -> list[Sample]:
     for at in a.excluded:
         out.append(Sample(site_id, EQUIPMENT, STUCK_SIGNAL, at, 1.0, "state", derived=True))
     return out
+
+
+# 15 dakikalık özetler. SWAPP'ın Artifact köprüsü sinyal başına en son 100 ölçümü verir; 1 dakikalık
+# adımda bu 100 dakikadır. Özetlerle panel son 25 saati, yani bir günlük yük döngüsünü gösterir.
+# Ad, birim, Assessment alanı, toplama, Türkçe ve İngilizce açıklama. Sıcak noktada pencerenin en
+# yükseği alınır: sınır ve yaşlanma tepeye bağlıdır. Yaşlanma hızının ortalaması, pencerede biriken
+# yaşlanmayı verir. Aralığın uçları pencerenin tamamını kapsar.
+SUMMARY_WINDOW = timedelta(minutes=15)
+SUMMARIES = (
+    ("top_oil_temperature_15m", "°C", "measured_top_oil", "mean", "Ölçülen üst yağ, 15 dk ortalaması",
+     "Measured top oil, 15-min mean"),
+    ("twin_top_oil_temperature_15m", "°C", "top_oil", "mean", "İkizin üst yağ kestirimi, 15 dk ortalaması",
+     "Twin top-oil estimate, 15-min mean"),
+    ("hot_spot_temperature_15m", "°C", "hot_spot", "max", "Sıcak nokta medyanı, 15 dk içindeki en yüksek",
+     "Hot-spot median, 15-min maximum"),
+    ("hot_spot_temperature_p05_15m", "°C", "hot_spot_low", "min", "Sıcak nokta %90 aralığının alt ucu, 15 dk içindeki en düşük",
+     "Hot spot, lower end of the 90% interval, 15-min minimum"),
+    ("hot_spot_temperature_p95_15m", "°C", "hot_spot_high", "max", "Sıcak nokta %90 aralığının üst ucu, 15 dk içindeki en yüksek",
+     "Hot spot, upper end of the 90% interval, 15-min maximum"),
+    ("relative_aging_rate_15m", "pu", "aging_rate", "mean", "Bağıl yaşlanma hızı, 15 dk ortalaması",
+     "Relative aging rate, 15-min mean"),
+    ("ambient_temperature_15m", "°C", "ambient", "mean", "İkizin kullandığı dış hava (ambient-1), 15 dk ortalaması",
+     "Outdoor air used by the twin (ambient-1), 15-min mean"),
+)  # fmt: skip
+_REDUCE = {"mean": np.mean, "max": np.max, "min": np.min}
+
+
+def summary_catalog() -> list[SignalSpec]:
+    return [
+        SignalSpec(EQUIPMENT, n, u, "derived", tr, en, derivation=DERIVATION + "; 15 dk özet")
+        for n, u, _, _, tr, en in SUMMARIES
+    ]
+
+
+def window_end(at: datetime, window: timedelta = SUMMARY_WINDOW) -> datetime:
+    """`at`'in düştüğü pencerenin sonu; pencere (son − süre, son] ve saat başına hizalı."""
+    size = int(window.total_seconds())
+    return datetime.fromtimestamp(-(-int(at.timestamp()) // size) * size, UTC)
+
+
+class Summarizer:
+    """Değerlendirmeleri pencere pencere toplar; biten pencerenin özetini bir kez verir.
+
+    Pencere (son − 15 dk, son] aralığıdır ve sonunun zamanıyla damgalanır (dönem sonu, sayaçlardaki
+    gibi). Sonundaki ya da sonrasındaki ilk ölçüm gelince kapanır. Toplu değerlendirmede son, yarım
+    kalan pencere gönderilmez; canlı kipte aynı nesne sürdürülürse sonradan tamamlanır. Donmuş sayılan
+    ölçümler değerlendirmede olmadığı için özete de girmez.
+    """
+
+    def __init__(self, site_id: str, window: timedelta = SUMMARY_WINDOW):
+        self.site_id, self.window = site_id, window
+        self.open: dict[datetime, dict[str, list[float]]] = {}
+        self.latest: datetime | None = None
+
+    def add(self, a: Assessment) -> list[Sample]:
+        for i, at in enumerate(a.times):
+            bucket = self.open.setdefault(window_end(at, self.window), {n: [] for n, *_ in SUMMARIES})
+            for name, _, attr, _, _, _ in SUMMARIES:
+                bucket[name].append(float(getattr(a, attr)[i]))
+            self.latest = at if self.latest is None else max(self.latest, at)
+        out = []
+        for end in sorted(e for e in self.open if self.latest is not None and e <= self.latest):
+            bucket = self.open.pop(end)
+            for name, unit, _, how, _, _ in SUMMARIES:
+                value = float(_REDUCE[how](bucket[name]))
+                out.append(Sample(self.site_id, EQUIPMENT, name, end, value, unit, derived=True))
+        return out

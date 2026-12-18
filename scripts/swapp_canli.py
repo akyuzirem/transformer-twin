@@ -30,7 +30,7 @@ from plants.core.runner import run
 from plants.trf import CoolingDegradation
 from plants.trf.swapp import Session, send
 from twin.trf import observations
-from twin.trf.monitor import LiveMonitor, Monitor, samples
+from twin.trf.monitor import LiveMonitor, Monitor, Summarizer, samples
 
 from .swapp_send import SITE, SOURCE, TELEMETRY, TWIN_SOURCE, plant
 
@@ -113,7 +113,8 @@ def main(argv=None) -> int:
         )
         live = LiveMonitor(monitor, rated, draws=a.cekilis)
         result = live.update([s for s in telemetry if s.source_time >= train_end])
-        counts = send(samples(SITE, result), url, token, TWIN_SOURCE, twin_epoch)
+        summary = Summarizer(SITE)  # geçmiş ve canlı döngü aynı özetleyiciyi sürdürür: yarım pencere kaybolmaz
+        counts = send(samples(SITE, result) + summary.add(result), url, token, TWIN_SOURCE, twin_epoch)
         log(f"ikiz ayarlandı ({time.time() - t0:.0f} sn), geçmiş değerlendirildi: {counts}")
         report(result)
 
@@ -132,7 +133,7 @@ def main(argv=None) -> int:
             arrived = read(session, at, at + step, a.epoch)
             result = live.update(arrived)
             if result is not None:
-                send(samples(SITE, result), url, token, TWIN_SOURCE, twin_epoch)
+                send(samples(SITE, result) + summary.add(result), url, token, TWIN_SOURCE, twin_epoch)
                 verdict = result.verdict_name(-1) if len(result.times) else last_verdict
                 hourly = last_report is None or at - last_report >= timedelta(hours=1)
                 if len(result.times) and (verdict != last_verdict or hourly or wait > 0):

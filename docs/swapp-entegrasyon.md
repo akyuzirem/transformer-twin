@@ -117,6 +117,8 @@ Parolalar ve jeton depoda değil, yerel ve yalnızca sahibinin okuyabildiği bir
 | `change_verdict` | state | Ne değişti? 0 yok, 1 belirsiz, 2 soğutma, 3 sensör |
 | `oil_sensor_stuck` | state | Üst yağ sensörü donmuş mu? 0 sağlam, 1 donmuş (o ölçüm ikize verilmedi) |
 
+İkiz ayrıca panel grafiği için 15 dakikalık özetler yazar (aşağıda "15 dakikalık özetler").
+
 Panelin tek bir tutarlı açıklama göstermesi için sıcak nokta, üst yağ, c ve b aynı filtreden gelir:
 
 - Sensör açıklaması öndeyse sensör filtresinden; o zaman c = 1 olur.
@@ -160,7 +162,10 @@ uv run python -m scripts.swapp_panel onizleme onizleme.html     # SWAPP dışın
 Panelde şunlar var:
 
 - **Anlık değerler.** Yük (pu ve A), ölçülen ve ikizin üst yağı, sıcak nokta ve %90 aralığı, yaşlanma hızı.
-- **Grafik.** Ölçülen ve ikizin üst yağı, sıcak nokta bandı, dış hava.
+- **Grafik.** Ölçülen ve ikizin üst yağı, sıcak nokta bandı, dış hava. İki görünüm:
+  - **1 gün (15 dk):** ikizin 15 dakikalık özetleri, en son 100 pencere, yani yaklaşık 25 saat. Özet
+    varsa panel bu görünümle açılır.
+  - **Ayrıntı (1 dk):** ham ölçümler ve ikizin her anki çıktısı, en son 100 ölçüm.
 - **Ne değişti?**
   - Kararın kendisi ve sahada ne kontrol edileceği.
   - Üst yağ sensörü donmuşsa uyarı: kaç dakikadır donuk olduğu ve ölçümlerin ikize verilmediği.
@@ -175,11 +180,44 @@ Panel SWAPP'ın açık ya da koyu temasını ve Türkçe ya da İngilizce dil se
 
 | Sınır (SWAPP `ArtifactFrame.vue`, `artifacts.py`) | Panelde |
 |---|---|
-| Sorgu yalnızca ekipman, sinyal ve son N ölçüm alır; N ≤ 100; tarih aralığı yok | Grafik son 100 ölçümü (10 dakikalık adımla yaklaşık 17 saat) gösterir. Uzun geçmiş SWAPP Trend ekranındadır |
-| Dakikada en çok 45 sorgu, aynı anda en çok 3 | 14 sinyal, 3'erli gruplar, dakikada bir yenileme |
+| Sorgu yalnızca ekipman, sinyal ve son N ölçüm alır; N ≤ 100; tarih aralığı yok | "1 gün" görünümü 100 adet 15 dakikalık özeti (yaklaşık 25 saat) gösterir. "Ayrıntı" son 100 ölçümü gösterir: 1 dakikalık adımda 100 dakika, 10 dakikalık adımda yaklaşık 17 saat. Daha uzun geçmiş SWAPP Trend ekranındadır |
+| Dakikada en çok 45 sorgu, aynı anda en çok 3 | 22 sinyal, 3'erli gruplar, dakikada bir yenileme |
 | Yalnızca paketin istediği ekipmanlar (`transformer-1`, `ambient-1`) | Başka ekipman sorulmaz |
 | İçerik güvenliği: `default-src 'none'`; yalnızca satır içi betik ve stil | Sistem yazı tipi; grafik satır içi SVG; dış istek yok (`tests/test_panel.py` denetler) |
 | "En son" ölçüm, bütün denemeler arasından zamana göre seçilir | Aynı anın birden çok kaydı gelirse panel birini tutar. İleri tarihli deneme verisi varsa panel onu gösterir ve "ileri tarihli" uyarısı verir |
+
+### 15 dakikalık özetler
+
+Köprü sinyal başına en son 100 ölçümü verir. 1 dakikalık canlı adımda grafik yalnızca son 100 dakikayı
+gösterebilirdi; bir günlük yük döngüsü görünmezdi. Bu yüzden ikiz, her 15 dakikalık pencere bitince bir
+özet yazar. 100 özet yaklaşık 25 saattir.
+
+| Sinyal | Neyin özeti | Toplama |
+|---|---|---|
+| `top_oil_temperature_15m` | Ölçülen üst yağ | ortalama |
+| `twin_top_oil_temperature_15m` | İkizin üst yağı | ortalama |
+| `hot_spot_temperature_15m` | Sıcak nokta medyanı | en yüksek |
+| `hot_spot_temperature_p05_15m` | %90 aralığın alt ucu | en düşük |
+| `hot_spot_temperature_p95_15m` | %90 aralığın üst ucu | en yüksek |
+| `relative_aging_rate_15m` | Bağıl yaşlanma hızı | ortalama (pencerede biriken yaşlanma) |
+| `ambient_temperature_15m` | İkizin kullandığı dış hava | ortalama |
+
+Kurallar (`twin/trf/monitor.py`, `Summarizer`):
+
+- **Pencere.** (son − 15 dk, son] aralığıdır, saat başına hizalıdır ve sonunun zamanıyla damgalanır.
+  Sayaçlardaki dönem sonu damgası gibidir. Örneğin 10:15 özeti, 10:01–10:15 ölçümlerini kapsar.
+- **Sıcak nokta.** Pencerenin en yükseği alınır, ortalaması değil. Sınır ve yaşlanma tepeye bağlıdır;
+  ortalama kısa bir tepeyi gizlerdi. Aralığın uçları da pencerenin tamamını kapsar.
+- **Ne zaman yazılır.** Pencere, sonundaki ya da sonrasındaki ilk ölçüm gelince kapanır. Yarım pencere
+  gönderilmez. Canlı kipte geçmiş ve canlı döngü aynı özetleyiciyi sürdürür; yarım kalan pencere
+  sonradan tamamlanır. Toplu gönderimde son yarım pencere gönderilmez.
+- **Kesinti.** Ölçüm gelmeyen pencereler için değer uydurulmaz; grafikte boşluk kalır.
+- **Donmuş sensör.** Donmuş sayılan ölçümler ikize verilmediği için özete de girmez.
+- **Ekipman.** Dış hava özeti de `transformer-1` üzerine yazılır. İkizin (`trf-twin`) yazma yetkisi
+  yalnızca bu ekipmandadır. Değer, ikizin hesapta kullandığı havadır.
+
+Parça parça gelen değerlendirmelerden çıkan özet, tek seferde hesaplanan özetle aynıdır
+(`tests/test_summary.py`).
 
 ### Denge sinyali
 
@@ -313,6 +351,6 @@ kiple birebir aynıdır.
 
 ## Sıradaki
 
-- Panelde canlı kipe uygun ayrıntılar: köprü en çok 100 ölçüm verir, 1 dakikalık adımda bu 100 dakikadır.
-  Grafik için ikiz 10 dakikalık özet sinyaller de yazabilir.
+- Panel özetleri tamamlandı: ikiz 15 dakikalık özetler yazar, panel grafiği bir günü gösterir
+  (yukarıda "15 dakikalık özetler").
 - 6. adım: veri kalitesi ön denetimi (donan sensör; [5. rapor](dogrulama/05-veri-kalitesi.md)), "güvenli taraf" kuralı ([6. rapor](dogrulama/06-guvenli-taraf.md)), mevsim ve olay tanımı ([7. rapor](dogrulama/07-mevsim.md)). 6. adım tamamlandı.

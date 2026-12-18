@@ -30,20 +30,27 @@
       "longitude": 32.85,
       "latitude": 39.92,
       "signals": [
+        "ambient_temperature_15m",
         "change_balance",
         "change_evidence_cooling",
         "change_evidence_sensor",
         "change_verdict",
         "cooling_resistance_factor",
         "hot_spot_temperature",
+        "hot_spot_temperature_15m",
         "hot_spot_temperature_p05",
+        "hot_spot_temperature_p05_15m",
         "hot_spot_temperature_p95",
+        "hot_spot_temperature_p95_15m",
         "load_current",
         "oil_sensor_bias",
         "oil_sensor_stuck",
         "relative_aging_rate",
+        "relative_aging_rate_15m",
         "top_oil_temperature",
-        "twin_top_oil_temperature"
+        "top_oil_temperature_15m",
+        "twin_top_oil_temperature",
+        "twin_top_oil_temperature_15m"
       ],
       "attributes": {
         "rated_kva": 1000,

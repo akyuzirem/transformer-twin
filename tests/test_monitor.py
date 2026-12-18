@@ -13,9 +13,11 @@ from twin.trf.hotspot import HotSpotEstimate
 from twin.trf.monitor import (
     OUTPUTS,
     STUCK_SIGNAL,
+    SUMMARIES,
     VERDICT_SIGNAL,
     VERDICTS,
     Monitor,
+    Summarizer,
     _safe_side,
     _verdicts,
     catalog,
@@ -71,10 +73,11 @@ def test_sensor_drift_is_explained_by_sensor_only():
 
 
 def test_samples_cover_the_catalog(healthy):
-    out = samples("trf-a", healthy)
+    out = samples("trf-a", healthy) + Summarizer("trf-a").add(healthy)
     specs = {s.signal: s for s in catalog()}
-    assert {s.signal for s in out} == set(specs) == {n for n, *_ in OUTPUTS} | {VERDICT_SIGNAL, STUCK_SIGNAL}
-    assert len(out) == len(healthy.times) * len(specs) + len(healthy.excluded)
+    every = {n for n, *_ in OUTPUTS} | {VERDICT_SIGNAL, STUCK_SIGNAL}
+    assert {s.signal for s in out} == set(specs) == every | {n for n, *_ in SUMMARIES}
+    assert len(out) - len(healthy.excluded) >= len(healthy.times) * len(every)
     assert not healthy.excluded  # sağlıklı sensör donmuş sayılmaz
     for s in out:
         assert s.unit == specs[s.signal].unit != ""  # SWAPP boş birimi reddeder
