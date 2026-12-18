@@ -20,6 +20,7 @@ Bu yüzden benzetici, ikizin **bilmediği** bir trafoyu oynar. İkiz yalnızca b
 | Hava günlük biçimden sapar | AR(1) | σ = 1,5 K, 10 dk'da ilinti 0,98 | Varsayım |
 | Sıcaklık sensörü (PT100) | Bant içindeki yeri sabit, gürültü, çözünürlük | B sınıfı ±(0,3 + 0,005·\|t\|) °C; gürültü 0,1 K; 0,1 °C | IEC 60751 toleransları; gürültü ve çözünürlük varsayım (araştırma 1) |
 | Akım ölçümü | Oran hatası, gürültü, çözünürlük | ±%0,5; %0,2; 1 A | 0,5 sınıfı varsayıldı (araştırma 1, IEC 61869-2) |
+| Donan sensör | `sensor_stuck` son okumayı aynen tekrarlar | – | Varsayım. Veri toplayıcının son değeri tutması böyle görünür; kopuk ya da bozuk bir sensör sabit ama son hanede titreyen değer verebilir. İkizin ön denetimi yalnızca tam tekrarı yakalar (5. rapor) |
 
 Sabit hata, sensörün tolerans bandındaki yeri olarak modellenir: −1 ile 1 arasında bir sayı.
 Bant sınırı yaklaşık üç standart sapma sayılır. Böylece aynı sensör her sıcaklıkta bandın aynı oranında

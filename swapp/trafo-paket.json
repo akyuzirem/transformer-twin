@@ -40,6 +40,7 @@
         "hot_spot_temperature_p95",
         "load_current",
         "oil_sensor_bias",
+        "oil_sensor_stuck",
         "relative_aging_rate",
         "top_oil_temperature",
         "twin_top_oil_temperature"

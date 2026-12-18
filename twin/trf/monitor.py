@@ -15,7 +15,7 @@ Yalnızca telemetri kullanılır; cevap anahtarı (`Run.truth`, `Run.labels`) hi
 
 import bisect
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 import numpy as np
@@ -31,12 +31,14 @@ from .kalman import (
     FilterState,
     GapError,
     KalmanTuning,
+    _without,
     learn_gap_error,
     log_likelihood,
     run_filter,
     tune_oil_noise,
 )
 from .observe import EQUIPMENT, Observations, complete_rows, from_rows
+from .quality import StuckCheck
 
 DETECT_FLOOR = math.log(100)  # tespit eşiği en az 100:1; trafoya göre eğitim penceresinden büyütülür
 DECIDE = math.log(10)  # iki açıklama arasında 10:1
@@ -74,6 +76,8 @@ class Assessment:
     evidence_sensor: np.ndarray
     balance: np.ndarray  # birikimli kanıt farkı (soğutma − sensör) / karar eşiği; >1 soğutma, <−1 sensör
     verdict: np.ndarray  # VERDICTS kodları
+    # donmuş sayılıp ikize verilmeyen üst yağ ölçümleri
+    excluded: list[datetime] = field(default_factory=list)
 
     def verdict_name(self, i: int) -> str:
         return {v: k for k, v in VERDICTS.items()}[int(self.verdict[i])]
@@ -88,6 +92,7 @@ class Monitor:
     gap: GapError
     paper: str = "kraft"
     prior: HotSpotPrior = DEFAULT_PRIOR
+    quality: StuckCheck | None = None  # donan sensör ön denetimi; None: denetim yok
 
     @classmethod
     def fit(
@@ -110,9 +115,18 @@ class Monitor:
         w = _last_day(train.minutes, e)
         limit = max(DETECT_FLOOR, 2 * float(np.max(np.maximum(w["sogutma"], w["sensor"]))))
         gap = learn_gap_error(cal.model, train, base)
-        return cls(cal, tunings, inflate, limit, gap, paper, prior)
+        quality = StuckCheck.fit(cal.model, train)
+        return cls(cal, tunings, inflate, limit, gap, paper, prior, quality)
+
+    def screen(self, obs: Observations) -> tuple[Observations, list[datetime]]:
+        """Veri kalitesi ön denetimi: donmuş sayılan ölçümleri ayırır."""
+        if self.quality is None:
+            return obs, []
+        flags = self.quality.flags(self.cal.model, obs)
+        return _without(obs, flags), [t for t, f in zip(obs.times, flags, strict=True) if f]
 
     def assess(self, obs: Observations, draws: int = 200, seed: int = 0) -> Assessment:
+        obs, excluded = self.screen(obs)
         e, runs = _evidence(self.cal, obs, self.tunings, self.inflate, self.gap)
         w = _last_day(obs.minutes, e)
         detected = np.maximum.accumulate(np.maximum(w["sogutma"], w["sensor"]) > self.limit)
@@ -158,12 +172,19 @@ class Monitor:
             evidence_sensor=w["sensor"] / self.limit,
             balance=lead / DECIDE,
             verdict=verdict,
+            excluded=excluded,
         )
 
 
 DAY_MINUTES = 1440.0
 CONTEXT = timedelta(hours=25)  # kesinti doldurma dünün aynı saatlerine bakar
 HOT_SPOT_CONTEXT = timedelta(hours=8)  # sargı gradyanının belleği ≈ τo/k22 = 90 dk; 8 saatte iz kalmaz
+
+
+def _empty(excluded: list[datetime]) -> Assessment:
+    """Yalnızca donmuş sayılan ölçümlerin geldiği bir adım: ikizin kestirdiği bir şey yok."""
+    z = np.empty(0)
+    return Assessment([], z, z, z, z, z, z, z, z, z, z, z, z, np.empty(0, dtype=int), excluded)
 
 
 class LiveMonitor:
@@ -178,7 +199,8 @@ class LiveMonitor:
         self.monitor = monitor
         self.rated = rated_current
         self.draws, self.seed = draws, seed
-        self.rows: dict[datetime, dict[str, float]] = {}
+        self.raw: dict[datetime, dict[str, float]] = {}  # gelen her tam ölçüm anı (ön denetim için)
+        self.rows: dict[datetime, dict[str, float]] = {}  # ön denetimden geçenler (filtreler için)
         self.states: dict[str, FilterState] = {}
         self.ll = {k: 0.0 for k in monitor.tunings}
         self.history: list[tuple[datetime, float, float]] = []  # (an, soğutma kanıtı, sensör kanıtı)
@@ -187,7 +209,7 @@ class LiveMonitor:
 
     @property
     def last_time(self) -> datetime | None:
-        return max(self.rows) if self.rows else None
+        return max(self.raw) if self.raw else None
 
     def _windowed(self, at: datetime, e: tuple[float, float]) -> tuple[float, float]:
         """Son 24 saatin kanıtı: `at − 24 saat`ten önceki son değerden fark (yoksa baştan)."""
@@ -198,14 +220,25 @@ class LiveMonitor:
     def update(self, samples: list[Sample]) -> Assessment | None:
         """Yeni telemetriyi işler; yalnızca yeni ölçüm anlarının değerlendirmesini döndürür."""
         last = self.last_time
-        new = {t: r for t, r in complete_rows(samples).items() if last is None or t > last}
-        if not new or (last is None and len(new) < 2):
+        arrived = {t: r for t, r in complete_rows(samples).items() if last is None or t > last}
+        if not arrived:
             return None
+        self.raw.update(arrived)
+        m = self.monitor
+        excluded: list[datetime] = []
+        if m.quality is not None and len(self.raw) >= 2:
+            raw = from_rows(self.raw, self.rated)
+            flags = m.quality.flags(m.cal.model, raw)
+            flagged = {t for t, f in zip(raw.times, flags, strict=True) if f}
+            excluded = sorted(t for t in arrived if t in flagged)
+        new = {t: r for t, r in arrived.items() if t not in excluded}
         self.rows.update(new)
+        if not new or len(self.rows) < 2:
+            self._trim(max(arrived))
+            return _empty(excluded) if excluded else None
         obs = from_rows(self.rows, self.rated)
         k = len(new)
         start = len(obs) - k if self.states else 0
-        m = self.monitor
         runs = {}
         for name, tuning in m.tunings.items():
             r = run_filter(m.cal.model, obs, tuning, m.gap, self.states.get(name), start)
@@ -270,15 +303,17 @@ class LiveMonitor:
             evidence_sensor=out["es"],
             balance=out["lead"] / DECIDE,
             verdict=out["verdict"].astype(int),
+            excluded=excluded,
         )
         self._trim(times[-1])
         return result
 
     def _trim(self, now: datetime) -> None:
         keep = now - CONTEXT
-        if min(self.rows) >= keep:
+        if min(self.raw) >= keep:
             return
         # Filtre durumu son ölçüme bağlıdır; bağlam kırpılınca da `start` yeni uzunluktan hesaplanır.
+        self.raw = {t: r for t, r in self.raw.items() if t >= keep}
         self.rows = {t: r for t, r in self.rows.items() if t >= keep}
         for trail in self.trail.values():
             for t in [t for t in trail if t < keep]:
@@ -314,6 +349,7 @@ OUTPUTS = (
      "Balance of explanations: cumulative evidence difference (cooling − sensor) / 10:1 decision threshold"),
 )  # fmt: skip
 VERDICT_SIGNAL = "change_verdict"
+STUCK_SIGNAL = "oil_sensor_stuck"
 DERIVATION = "Trafo ikizi: kalibrasyon, Kalman filtresi ve sıcak nokta (twin/trf/monitor.py)"
 
 
@@ -332,14 +368,29 @@ def catalog() -> list[SignalSpec]:
             states=dict(VERDICTS),
         )
     )
+    specs.append(
+        SignalSpec(
+            EQUIPMENT,
+            STUCK_SIGNAL,
+            "state",
+            "state",
+            "Üst yağ sensörü donmuş görünüyor mu? 0 hayır, 1 evet (o ölçüm ikize verilmedi)",
+            "Does the top-oil sensor look stuck? 0 no, 1 yes (the sample was withheld from the twin)",
+            states={"saglam": 0, "donmus": 1},
+        )
+    )
     return specs
 
 
 def samples(site_id: str, a: Assessment) -> list[Sample]:
-    """Değerlendirmeyi SWAPP'a gidecek türetilmiş ölçümlere çevirir."""
+    """Değerlendirmeyi SWAPP'a gidecek türetilmiş ölçümlere çevirir. Donmuş sayılan anlarda yalnızca
+    sensör durumu gönderilir; ikiz o anlar için bir şey kestirmez."""
     out = []
     for i, at in enumerate(a.times):
-        for name, unit, field, _, _ in OUTPUTS:
-            out.append(Sample(site_id, EQUIPMENT, name, at, float(getattr(a, field)[i]), unit, derived=True))
+        for name, unit, attr, _, _ in OUTPUTS:
+            out.append(Sample(site_id, EQUIPMENT, name, at, float(getattr(a, attr)[i]), unit, derived=True))
         out.append(Sample(site_id, EQUIPMENT, VERDICT_SIGNAL, at, float(a.verdict[i]), "state", derived=True))
+        out.append(Sample(site_id, EQUIPMENT, STUCK_SIGNAL, at, 0.0, "state", derived=True))
+    for at in a.excluded:
+        out.append(Sample(site_id, EQUIPMENT, STUCK_SIGNAL, at, 1.0, "state", derived=True))
     return out
