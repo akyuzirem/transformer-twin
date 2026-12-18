@@ -87,3 +87,14 @@ def test_demo_labels_every_event():
     missing = [s for s in r.samples if gap["start"] <= s.source_time.isoformat() < gap["end"]]
     assert missing == []
     assert len(r.truth) == 12 * 144  # fizik veri kesintisinde de ilerler
+
+
+def test_standard_rating_fills_losses_from_the_table():
+    from plants.trf.model import PRESETS, Rating
+
+    assert Rating.standard(1000) == PRESETS["trf-a"]["rating"]  # eski trafo, aynı kayıplar
+    big = Rating.standard(3150, lv_voltage=690)
+    assert (big.p0, big.pk) == (1980, 23000)
+    assert big.lv_current == pytest.approx(3150e3 / (3**0.5 * 690))
+    with pytest.raises(ValueError):
+        Rating.standard(1100)  # tabloda yok: yuvarlamak başka bir makine olurdu

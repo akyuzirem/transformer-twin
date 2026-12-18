@@ -124,6 +124,12 @@ soğutma anma yükünde üst yağı en az 1 K, sensör en az 0,3 K değiştirmel
 sensörün sınıf bandını ve kaçak kayıp payının belirsizliğini de içerir. Sonuçlar:
 [`docs/dogrulama/07-mevsim.md`](docs/dogrulama/07-mevsim.md).
 
+İkiz tek bir trafoya göre ayarlı değildir: trafo yalnızca etiketiyle (güç, AG gerilimi; kayıplar yoksa
+standart tablodan, `Rating.standard`) tanıtılır, ikiz gerisini verisinden öğrenir. 400–3150 kVA, konut,
+sanayi, güneş ve düz yük, yaz ve kış, az ve aşırı yükte aynı ayarla denendi:
+[`docs/dogrulama/08-genel-trafo.md`](docs/dogrulama/08-genel-trafo.md). Taramayı çok çekirdekli bir
+makinede koşturmak için: `uv run python -m scripts.validate_general --tohum 10 --is 12`.
+
 ## Doğrulama
 
 Kayıp tabloları, ısıl katsayılar, toleranslar ve DGA sınırları standartların önerilerine dayanan başlangıç değerleridir. Tasarım kararından önce güncel standart metinleri ve kendi test verilerinizle doğrulayın.

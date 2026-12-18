@@ -91,13 +91,25 @@ def test_sensor_verdict_that_lowers_the_hot_spot_needs_stronger_evidence():
     """Sensör yüksek okuyor (b > 0) derse sıcak nokta düşer: 10:1 yetmez, 100:1 gerekir."""
     detected = np.ones(4, dtype=bool)
     lead = -np.array([0.5, 1.5, 3.0, 5.0])  # soğutma − sensör, log
-    up = _verdicts(detected, lead, np.full(4, 1.0))
-    down = _verdicts(detected, lead, np.full(4, -1.0))
+    worse = np.ones(4, dtype=bool)
+    up = _verdicts(detected, lead, np.full(4, 1.0), worse)
+    down = _verdicts(detected, lead, np.full(4, -1.0), worse)
     names = {v: k for k, v in VERDICTS.items()}
     assert [names[v] for v in up] == ["belirsiz", "belirsiz", "belirsiz", "sensor"]
     assert [names[v] for v in down] == ["belirsiz", "belirsiz", "sensor", "sensor"]
-    assert (_verdicts(~detected, lead, np.ones(4)) == VERDICTS["yok"]).all()
-    assert (_verdicts(detected, -lead, np.ones(4)) >= VERDICTS["belirsiz"]).all()
+    assert (_verdicts(~detected, lead, np.ones(4), worse) == VERDICTS["yok"]).all()
+    assert (_verdicts(detected, -lead, np.ones(4), worse) >= VERDICTS["belirsiz"]).all()
+
+
+def test_cooling_verdict_needs_cooling_to_get_worse():
+    """Kanıt soğutma açıklamasını öne çıkarsa da ısıl direnç artmadıysa (düşük okuyan sensörü
+    "soğutma iyileşti" diye açıklıyorsa) "soğutma bozuluyor" denmez: karar belirsizdir."""
+    detected = np.ones(3, dtype=bool)
+    lead = np.array([3.0, 3.0, 3.0])  # soğutma açıklaması 10:1'in üstünde önde
+    worse = np.array([True, False, False])
+    names = {v: k for k, v in VERDICTS.items()}
+    got = [names[v] for v in _verdicts(detected, lead, np.zeros(3), worse)]
+    assert got == ["sogutma", "belirsiz", "belirsiz"]
 
 
 def test_undecided_reports_the_hotter_explanation_and_both_ranges():

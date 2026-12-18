@@ -45,6 +45,27 @@ class Rating:
         """AG tarafı anma akımı, A."""
         return self.kva * 1000 / (math.sqrt(3) * self.lv_voltage)
 
+    @classmethod
+    def standard(cls, kva: float, lv_voltage: float = 400) -> "Rating":
+        """Etiketinde kayıp yazmayan bir trafo: kayıplar o gücün standart tablosundan.
+
+        Yalnızca tablodaki güçler kabul edilir; arada bir güç yuvarlanırsa başka bir makine olurdu.
+        Etikette kayıplar yazıyorsa `Rating(kva, lv_voltage, p0, pk)` doğrudan kullanılır.
+        """
+        if kva not in STANDARD_LOSSES:
+            raise ValueError(f"Standart tabloda {kva} kVA yok; seçenekler {sorted(STANDARD_LOSSES)}")
+        p0, pk = STANDARD_LOSSES[kva]
+        return cls(kva, lv_voltage, p0, pk)
+
+
+# Yağlı dağıtım trafolarında en çok boşta ve yük kaybı, W (AB Ecodesign 548/2014, 2. aşama). Sayfadaki
+# (`index.html`) `ECO` tablosunun aynısıdır. 3150 kVA'nın üstü orta güç trafosudur, bu tabloda yoktur.
+STANDARD_LOSSES = {
+    25: (63, 600), 50: (81, 750), 100: (130, 1250), 160: (189, 1750), 250: (270, 2350), 315: (324, 2800),
+    400: (387, 3250), 500: (459, 3900), 630: (540, 4600), 800: (585, 6000), 1000: (693, 7600),
+    1250: (855, 9500), 1600: (1080, 12000), 2000: (1305, 15000), 2500: (1575, 18500), 3150: (1980, 23000),
+}  # fmt: skip
+
 
 @dataclass(frozen=True)
 class Realism:

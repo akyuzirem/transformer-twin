@@ -159,7 +159,7 @@ class Monitor:
         detected = np.maximum.accumulate(event)
         lead = e["sogutma"] - e["sensor"]
         cooling, sensor = runs["sogutma"], runs["sensor"]
-        verdict = _verdicts(detected, lead, sensor.bias)
+        verdict = _verdicts(detected, lead, sensor.bias, big_c)
         estimates = {
             k: estimate_hot_spot(
                 obs, self.cal, self.prior, draws, seed, top_oil=r.top_oil, top_oil_std=r.top_oil_std
@@ -191,15 +191,22 @@ class Monitor:
         )
 
 
-def _verdicts(detected: np.ndarray, lead: np.ndarray, sensor_bias: np.ndarray) -> np.ndarray:
+def _verdicts(
+    detected: np.ndarray, lead: np.ndarray, sensor_bias: np.ndarray, cooling_worse: np.ndarray
+) -> np.ndarray:
     """Tespit ve birikimli kanıt farkından karar. Sensör açıklaması, ölçümü aşağı düzeltecekse
-    (`sensor_bias` > 0) `SENSOR_LOWERS`, yukarı düzeltecekse `DECIDE` kadar önde olmalıdır."""
+    (`sensor_bias` > 0) `SENSOR_LOWERS`, yukarı düzeltecekse `DECIDE` kadar önde olmalıdır.
+
+    Soğutma kararı için kanıtın önde olması yetmez: soğutma filtresinin ısıl direnci de anlamlı
+    ölçüde artmış olmalıdır (`cooling_worse`, olay tanımı). Düşük okuyan bir sensörü soğutma filtresi
+    "soğutma iyileşti" (c < 1) diye de açıklayabilir; bu bir arıza değildir ve "soğutma bozuluyor"
+    denemez. O zaman karar belirsizdir; güvenli taraf kuralı sıcak noktayı yüksek tarafından verir."""
     need = np.where(sensor_bias > 0, SENSOR_LOWERS, DECIDE)
     return np.where(
         ~detected,
         VERDICTS["yok"],
         np.where(
-            lead > DECIDE,
+            (lead > DECIDE) & cooling_worse,
             VERDICTS["sogutma"],
             np.where(lead < -need, VERDICTS["sensor"], VERDICTS["belirsiz"]),
         ),
@@ -318,7 +325,7 @@ class LiveMonitor:
                 ctx, m.cal, m.prior, self.draws, self.seed, top_oil=arr[:, 0], top_oil_std=arr[:, 1]
             )
         cooling, sensor = runs["sogutma"], runs["sensor"]
-        verdict = _verdicts(out["detected"].astype(bool), out["lead"], sensor.bias)
+        verdict = _verdicts(out["detected"].astype(bool), out["lead"], sensor.bias, big_c)
         tails = {
             k: replace(e, median=e.median[tail], low=e.low[tail], high=e.high[tail])
             for k, e in estimates.items()

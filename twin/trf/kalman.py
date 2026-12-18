@@ -203,7 +203,9 @@ def run_filter(
                     Kk = K0 + (obs.K[i] - K0) * f
                     tak = t0 + (obs.theta_a[i] - t0) * f
                 theta_o, c = x[0], x[1]
-                Kk *= loss_scale(model, theta_o + (dh1 - dh2) / 2)
+                # Günlük biçimle ara değer kestirimi, yükün sıfıra indiği saatlerde (güneş, gece) eksiye
+                # inebilir; akım eksi olamaz ve eksi yük kesirli üste NaN verir.
+                Kk = max(0.0, Kk) * loss_scale(model, theta_o + (dh1 - dh2) / 2)
                 rise = ((1 + Kk * Kk * p.R) / (1 + p.R)) ** p.x * p.delta_theta_or
                 g = p.hgr * Kk**p.y
                 # c ısıl direnç çarpanı: Δθor = P·Rth ve τo = C·Rth, ikisi de c katına çıkar.
