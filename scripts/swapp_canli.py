@@ -113,7 +113,9 @@ def main(argv=None) -> int:
         )
         live = LiveMonitor(monitor, rated, draws=a.cekilis)
         result = live.update([s for s in telemetry if s.source_time >= train_end])
-        summary = Summarizer(SITE)  # geçmiş ve canlı döngü aynı özetleyiciyi sürdürür: yarım pencere kaybolmaz
+        summary = Summarizer(
+            SITE
+        )  # geçmiş ve canlı döngü aynı özetleyiciyi sürdürür: yarım pencere kaybolmaz
         counts = send(samples(SITE, result) + summary.add(result), url, token, TWIN_SOURCE, twin_epoch)
         log(f"ikiz ayarlandı ({time.time() - t0:.0f} sn), geçmiş değerlendirildi: {counts}")
         report(result)
