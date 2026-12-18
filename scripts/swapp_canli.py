@@ -5,6 +5,12 @@
 3. Canlı döngü: her `--adim-dk` dakikada benzetici o anın ölçümlerini gönderir. İkiz yeni ölçümleri
    SWAPP'tan okur, kaldığı yerden sürer (`LiveMonitor`) ve çıktılarını gönderir.
 
+`--hizli-saat H` verilirse canlı döngü H saat önce başlar: "şimdi"ye kadarki adımlar beklemeden, aynı
+döngüyle (gönder, SWAPP'tan oku, ikizin adımı, gönder) hızlı koşar; sonrası gerçek zamanlıdır. Böylece
+günlerce süren bir canlı deneme dakikalar içinde ve aynı kod yoluyla sınanır. Zaman damgaları gerçek
+zamana göre geçmiştedir; SWAPP'ın "bayat" denetimi ve Explorer alarmı yalnızca gerçek zamanlı kısımda
+anlamlıdır.
+
 İkiz benzeticiyle aynı süreçte koşar ama ona dokunmaz: yalnızca SWAPP'tan okuduğunu görür.
 
     export SWAPP_URL=http://127.0.0.1:8010 SWAPP_PROXY_TOKEN=... SWAPP_USER=engineer SWAPP_PASSWORD=...
@@ -68,6 +74,9 @@ def main(argv=None) -> int:
     p.add_argument("--sure-saat", type=float, help="Canlı döngünün süresi; verilmezse Ctrl+C'ye kadar")
     p.add_argument("--epoch", default="trf-canli", help="Telemetri epoch'u; ikizinki sonuna -ikiz eklenir")
     p.add_argument("--cekilis", type=int, default=200)
+    p.add_argument(
+        "--hizli-saat", type=float, default=0, help="Canlı döngü bu kadar saat önce başlar, hızlı koşar"
+    )
     a = p.parse_args(argv)  # fmt: skip
 
     url, token = os.environ.get("SWAPP_URL"), os.environ.get("SWAPP_PROXY_TOKEN")
@@ -76,7 +85,7 @@ def main(argv=None) -> int:
         print("SWAPP_URL, SWAPP_PROXY_TOKEN ve SWAPP_PASSWORD ortam değişkenleri gerekli", file=sys.stderr)
         return 2
     step = timedelta(minutes=a.adim_dk)
-    live_start = now_floor(step)
+    live_start = now_floor(step) - timedelta(hours=a.hizli_saat)
     start = live_start - timedelta(days=a.gecmis_gun)
     twin_epoch = a.epoch + "-ikiz"
     faults = ()
@@ -111,6 +120,9 @@ def main(argv=None) -> int:
         # 3. Canlı döngü
         stop = live_start + timedelta(hours=a.sure_saat) if a.sure_saat else None
         at = live_start
+        last_verdict, last_report = None, None
+        if a.hizli_saat:
+            log(f"canlı döngü {live_start:%m-%d %H:%M} UTC'den başlıyor; şimdiye kadar hızlı")
         while stop is None or at < stop:
             wait = (at - datetime.now(UTC)).total_seconds()
             if wait > 0:
@@ -121,7 +133,16 @@ def main(argv=None) -> int:
             result = live.update(arrived)
             if result is not None:
                 send(samples(SITE, result), url, token, TWIN_SOURCE, twin_epoch)
-                report(result)
+                verdict = result.verdict_name(-1) if len(result.times) else last_verdict
+                hourly = last_report is None or at - last_report >= timedelta(hours=1)
+                if len(result.times) and (verdict != last_verdict or hourly or wait > 0):
+                    if verdict != last_verdict and last_verdict is not None:
+                        log(f"KARAR DEĞİŞTİ: {last_verdict} → {verdict}")
+                    report(result)
+                    last_report = at
+                if result.excluded:
+                    log(f"donmuş sayılan ölçüm: {', '.join(f'{t:%H:%M}' for t in result.excluded)}")
+                last_verdict = verdict
             at += step
     except KeyboardInterrupt:
         log("durduruldu")

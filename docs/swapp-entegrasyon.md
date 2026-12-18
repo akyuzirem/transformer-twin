@@ -273,6 +273,44 @@ ikiz c'yi yavaş öğrenir. Toplu sınamada 1 dakikalık adımla soğutma tespit
 bu sürenin çok altında. Tespitin canlı kipte de gerçekleştiğini görmek için deneme gündüz yükünü kapsayan
 daha uzun bir süre (≥16 saat) çalıştırılmalı; bu oturumun araç sınırı buna izin vermedi.
 
+### Uzun canlı deneme (hızlandırılmış)
+
+Bu ortamda 16 saatlik gerçek zamanlı bir süreç koşamıyor: arka plan işleri 2 saatle sınırlı ve makine
+boşta kalınca kapanıyor. Bu yüzden `--hizli-saat` eklendi: canlı döngü H saat önce başlar, "şimdi"ye
+kadarki adımları beklemeden, **aynı döngüyle** koşar (benzetici gönderir → ikiz SWAPP'tan okur →
+`LiveMonitor` bir adım → ikiz gönderir), sonra gerçek zamanlı devam eder.
+
+```bash
+uv run python -m scripts.swapp_canli --adim-dk 1 --hizli-saat 30 --sure-saat 31 \
+    --sogutma-saat 1 --rampa-saat 2 --kat 1.15 --epoch trf-uzun2
+```
+
+Senaryo: kış (ortalama 2 °C), 1 dakikalık adım, 12 günlük geçmiş. Canlı döngü 30 saat önce (08:24 UTC)
+başladı; soğutma bir saat sonra (09:24) 2 saatte ×1,15 bozulmaya başladı.
+
+| Deneme | Sonuç |
+|---|---|
+| Geçmiş | 51 840 ölçüm `accepted`; ikiz SWAPP'tan okuyup 56 saniyede ayarlandı |
+| Hızlı kısım | 30 saat (1 800 adım) 33 dakikada; her adım gönderme, okuma, ikiz ve gönderme dahil ≈1,1 sn |
+| Tespit | Bozulma başladıktan **2 sa 26 dk** sonra (11:50, gündüz yükünde), doğrudan "soğutma"; "belirsiz" ara aşaması yok |
+| Isıl direnç çarpanı c (gerçek 1,15) | 2 saat sonra 1,155; akşam tepesinde 1,19'a çıkıp gece 1,13–1,16'ya oturdu; sonda 1,131 |
+| Karar | 27 saat boyunca tek değişiklik (yok → soğutma); geri dönüş, yanlış "sensör" ya da donma işareti yok |
+| Gerçek zamanlı kısım | 15:00'ten sonra dakikada bir; panel "Canlı", 15 etiketin hepsi "iyi" |
+| Explorer alarmı (`change_verdict > 0,5`) | Açıldı. Kural yalnızca kurulduktan sonraki zamanlı ölçümlere baktığı için hızlı kısımdaki tespiti değil, kuruluştan (14:25) sonraki ilk zaman damgasını gördü; gerçek bir kurulumda kural önceden durur ve alarm tespit anında açılır |
+| Panelde son durum | "Soğutma bozuluyor", tespit eşiğin 136 katı, denge soğutma lehine karar eşiğinin 111 katı |
+
+Gece denemesinde (yukarıda) 2 saatte tespit yoktu; burada bozulma gündüz başladı ve 2,5 saatte
+yakalandı. Fark yükten geliyor: aynı ısıl direnç artışı yüksek yükte sıcaklığa daha çok yansır.
+
+**Fark edilen:** veritabanı yeni kurulup 50 000 ölçüm yazıldıktan hemen sonra ikizin ilk okuması 30
+saniyede zaman aşımına uğradı. PostgreSQL'in tablo istatistikleri henüz yoktu; `ANALYZE` sonrasında aynı
+sorgu 1,4 saniye sürdü. Yerel kurulumda geçmiş yüklendikten sonra `ANALYZE` çalıştırılmalı. Gerçek
+SWAPP'ta otomatik vakum bunu kendisi yapar; ama ilk büyük yüklemeden sonra aynı durum görülebilir.
+
+**Sınırı:** zaman damgaları hızlı kısımda gerçek zamanın gerisindedir. SWAPP'ın "bayat" denetimi ve
+Explorer alarmı ancak gerçek zamanlı kısımda anlamlıdır. Hesap, gönderim ve okuma yolu ise canlı
+kiple birebir aynıdır.
+
 ## Sıradaki
 
 - Panelde canlı kipe uygun ayrıntılar: köprü en çok 100 ölçüm verir, 1 dakikalık adımda bu 100 dakikadır.
