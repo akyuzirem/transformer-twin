@@ -28,6 +28,19 @@ Adrese parametre eklenirse ikiz o trafoyla açılır:
 
 Örnek: `index.html?tip=kuru&kva=1600&yg=34.5&yapi=muhafazali`
 
+### Saha izleme (GES)
+
+3B görünümün üstündeki **Saha izleme** düğmesi, SWAPP'taki Konya GES'in üç istasyon trafosunu açar.
+Sahada her inverter istasyonu ikizinin kararına göre renklenir: yeşil değişiklik yok, sarı belirsiz ya da
+sensör donmuş, kırmızı soğutma bozuluyor ya da sensör kayıyor. Bir istasyona dokunulunca trafonun 3B
+modeli kayda bağlı açılır. Sıcak nokta ve yağ sıcaklığı modelin üzerinde renkle görünür, kararın gösterdiği
+parça (soğutma için oluklu duvarlar, sensör için yağ termometresi) işaretlenir. Zaman çubuğu kaydın
+tamamında gezinir; altındaki şerit seçili trafonun kayıt boyunca aldığı kararları gösterir.
+
+Kayıt `swapp/ges_kaydi.js` dosyasıdır ve SWAPP'ın oynattığı kayıtla aynıdır:
+`uv run python -m scripts.swapp_export swapp/ges_kaydi.js`. Sayfa kaydı yalnız oynatır; ikizin sonuçları
+kayıt üretilirken, cevap anahtarı görülmeden hesaplandı. Doğrudan açmak için: `index.html?izleme=ges&trafo=2`.
+
 ## Python modeli ve benzetici
 
 Sayfanın yanında, fiziğin test edilmiş bir Python sürümü de var. Amaç, ikizi ölçümle besleyip
