@@ -41,6 +41,10 @@ Kayıt `swapp/ges_kaydi.js` dosyasıdır ve SWAPP'ın oynattığı kayıtla ayn�
 `uv run python -m scripts.swapp_export swapp/ges_kaydi.js`. Sayfa kaydı yalnız oynatır; ikizin sonuçları
 kayıt üretilirken, cevap anahtarı görülmeden hesaplandı. Doğrudan açmak için: `index.html?izleme=ges&trafo=2`.
 
+Aynı betik İç Anadolu BESS'in dört blok trafosunun (3150 kVA) kaydını da üretir. Bu kayıt SWAPP içindir;
+sayfada BESS görünümü yoktur:
+`uv run python -m scripts.swapp_export --saha bess <SWAPP>/ops/demo/bess_transformer_traces.json`.
+
 ## Python modeli ve benzetici
 
 Sayfanın yanında, fiziğin test edilmiş bir Python sürümü de var. Amaç, ikizi ölçümle besleyip
@@ -142,6 +146,10 @@ standart tablodan, `Rating.standard`) tanıtılır, ikiz gerisini verisinden ö�
 sanayi, güneş ve düz yük, yaz ve kış, az ve aşırı yükte aynı ayarla denendi:
 [`docs/dogrulama/08-genel-trafo.md`](docs/dogrulama/08-genel-trafo.md). Taramayı çok çekirdekli bir
 makinede koşturmak için: `uv run python -m scripts.validate_general --tohum 10 --is 12`.
+
+Batarya depolama tesisinde bloğu şebekeye bağlayan trafo da denendi. Bu trafonun yükü günde iki tepe yapar
+(gündüz şarj, gece deşarj) ve arada iki kez durur. İkiz bu yükte de aynı ayarla çalışıyor:
+[`docs/dogrulama/09-batarya-trafosu.md`](docs/dogrulama/09-batarya-trafosu.md).
 
 ## Doğrulama
 

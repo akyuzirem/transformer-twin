@@ -2,6 +2,7 @@
 
     uv run python -m scripts.validate_quality
     uv run python -m scripts.validate_quality --adim-dk 1 --tohum 3
+    uv run python -m scripts.validate_quality --boy 3150 --yuk bess --tepe 0.8   # batarya bloğu trafosu
 
 İkiz yalnızca telemetriyi görür; cevap anahtarı (`Run.truth`) burada yalnızca değerlendirme için okunur.
 "Önce" sütunları aynı ikizin ön denetimsiz hâlidir (`quality=None`).
@@ -14,7 +15,7 @@ from datetime import timedelta
 import numpy as np
 
 from plants.core import SensorDrift, StuckSensor
-from plants.trf import CoolingDegradation, TransformerPlant, simulate
+from plants.trf import CoolingDegradation, Rating, TransformerPlant, simulate
 from twin.trf import observations
 from twin.trf.monitor import VERDICTS, Monitor
 
@@ -41,11 +42,28 @@ def cases():
             None,
         ),
         "Sensör kayması +0,5 K/gün": ((), (SensorDrift(*OIL, EVENT, 8 * DAY, rate_per_day=0.5),), None),
-    }
+    } | (rest() if PLANT and PLANT[1] == "bess" else {})
+
+
+def rest():
+    """Batarya trafosunda yükün durduğu an (18:00) donan sensör: sıcaklık en yavaş burada değişir."""
+    at = EVENT + 17 * HOUR
+    return {"Donma, dinlenmede 17:00, 6 saat": ((), (StuckSensor(*OIL, at, 6 * HOUR),), (at, 6 * HOUR))}
+
+
+# Hangi trafo: None, 1–7. raporların trafosu (`trf-a`); yoksa (kVA, yük biçimi, tepe pu), yaz ortamında.
+PLANT = None
 
 
 def world(seed, step, faults, scenarios, days=16):
-    plant = TransformerPlant.preset("trf-a", START, seed=seed, realism=REALISM, faults=faults)
+    if PLANT is None:
+        plant = TransformerPlant.preset("trf-a", START, seed=seed, realism=REALISM, faults=faults)
+    else:
+        kva, profile, peak = PLANT
+        plant = TransformerPlant(
+            f"trf-{kva}", START, Rating.standard(kva), profile, peak, 25.0,
+            seed=seed, realism=REALISM, faults=faults,
+        )  # fmt: skip
     r = simulate(plant, START, START + days * DAY, step, scenarios)
     return plant, r, observations(r.samples, plant.rating.lv_current)
 
@@ -135,7 +153,14 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--adim-dk", type=int, default=10)
     p.add_argument("--tohum", type=int, default=10)
+    p.add_argument("--boy", type=int, help="kVA; verilmezse raporların trafosu")
+    p.add_argument("--yuk", default="home")
+    p.add_argument("--tepe", type=float, default=1.0)
     a = p.parse_args()
+    global PLANT
+    if a.boy:
+        PLANT = (a.boy, a.yuk, a.tepe)
+        print(f"Trafo: {a.boy} kVA, yük biçimi {a.yuk}, tepe {a.tepe:g} pu, yaz\n")
     report(range(a.tohum), timedelta(minutes=a.adim_dk))
 
 
