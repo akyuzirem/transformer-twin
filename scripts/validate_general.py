@@ -32,7 +32,7 @@ OIL = ("transformer-1", "top_oil_temperature")
 NAMES = {v: k for k, v in VERDICTS.items()}
 
 SIZES = (400, 1000, 2500, 3150)  # kVA; 3150 standartta orta güç trafosu katsayılarını kullanır
-PROFILES = {"home": "Konut", "ind": "Sanayi", "pv": "Güneş", "flat": "Düz"}
+PROFILES = {"home": "Konut", "ind": "Sanayi", "pv": "Güneş", "flat": "Düz", "bess": "Batarya"}
 SEASONS = {"Yaz": 25.0, "Kış": 2.0}
 PEAKS = (1.0,)  # günün en yüksek yükü, anma yükünün katı; --tepe ile değişir
 CASES = ("saglikli", "sogutma", "sensor")
@@ -132,7 +132,8 @@ def main():
     p.add_argument("--tohum", type=int, default=3)
     p.add_argument("--is", dest="jobs", type=int, default=os.cpu_count())
     p.add_argument("--boy", type=int, nargs="*", default=list(SIZES))
-    p.add_argument("--yuk", nargs="*", default=list(PROFILES), choices=list(PROFILES))
+    # Batarya profili 9. raporun taramasıdır; varsayılan tarama 8. raporunki olarak kalır.
+    p.add_argument("--yuk", nargs="*", default=[k for k in PROFILES if k != "bess"], choices=list(PROFILES))
     p.add_argument("--tepe", type=float, nargs="*", default=list(PEAKS))
     p.add_argument("--mevsim", nargs="*", default=list(SEASONS), choices=list(SEASONS))
     a = p.parse_args()

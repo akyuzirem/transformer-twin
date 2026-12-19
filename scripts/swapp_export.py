@@ -1,11 +1,14 @@
-"""SWAPP'ın sentetik filosundaki Konya GES istasyon trafoları için kayıt: ölçümler ve ikizin sonuçları.
+"""SWAPP'ın sentetik filosundaki trafolar için kayıt: ölçümler ve ikizin sonuçları.
+
+İki saha var: Konya GES'in istasyon trafoları (`ges`) ve İç Anadolu BESS'in blok trafoları (`bess`).
 
 SWAPP'ın demo filosunda bir gün 30 dakikadır ve her 15 saniyede bir ölçüm gönderilir. Isıl model gerçek
 zamanla çalışır (yağ zaman sabiti saatlerdir); bu yüzden trafolar burada gerçek zamanda benzetilir ve
 ikiz gerçek zamanda hesaplar. SWAPP kaydı 48 kat hızlı oynatır: filonun 15 saniyesi benzetimin 12
 dakikasıdır. Yük ve hava, SWAPP'ın Konya GES için kullandığı formüllerdir (`ops/demo/serve.py`,
-`solar.py`); trafonun yükü santralin gücüyle aynı biçimde değişir. Üstüne benzeticinin dalgalanması,
-sapmış parametreleri ve sensör hataları eklenir.
+`solar.py`); trafonun yükü santralin gücüyle aynı biçimde değişir. BESS'te bir blok gündüz şarj, gece
+deşarj olur; trafo |güç|'ü taşır (`ops/demo/storage.py`, BESS ikizinin sağlıklı günü). Üstüne benzeticinin
+dalgalanması, sapmış parametreleri ve sensör hataları eklenir.
 
 Her trafo aynı senaryo sırasını oynatır (sağlıklı, soğutma bozulması, sensör kayması, donan sensör);
 trafolar sıra içinde birbirinden kaydırılmıştır. İkiz her trafoda ilk sağlıklı günlerde ayarlanır ve
@@ -14,12 +17,15 @@ günlerdeki gerçek çıktısıdır; SWAPP'ta yeniden hesaplanmaz.
 
     uv run python -m scripts.swapp_export <SWAPP>/ops/demo/transformer_traces.json
     uv run python -m scripts.swapp_export swapp/ges_kaydi.js    # sayfanın saha izleme görünümü için
+    uv run python -m scripts.swapp_export --saha bess <SWAPP>/ops/demo/bess_transformer_traces.json
 """
 
 import argparse
 import json
 import math
 import subprocess
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -92,7 +98,53 @@ class StationTransformer(TransformerPlant):
         return mw * 1000 / self.rating.kva, fleet_ambient(phase)  # güç katsayısı 1 (`solar.py`)
 
 
-def world(seed: int, case: str):
+# İç Anadolu BESS: dört blok, her biri 2,5 MW / 5 MWh, her bloğun kendi trafosu.
+BLOCK_MW = 2.5
+BLOCK_LAG = math.tau * 1.5 / STEPS_A_DAY  # bloğun güç eğrisi filonun gününden 1,5 adım geride başlar
+AUX_MW = 0.05  # bloğun yardımcı yükü (iklimlendirme, PCS boşta): blok dururken de trafodan geçer
+BLOCK_RATING = Rating.standard(3150, lv_voltage=690)  # 2,5 MW blok tepede anma gücünün yaklaşık %80'i
+
+
+def block_load(phase: float) -> float:
+    """Bir bloğun trafosundan geçen güç, MW: |blok gücü| + yardımcı yük (`storage.py`, sağlıklı gün)."""
+    return BLOCK_MW * abs(math.sin(phase - BLOCK_LAG)) + AUX_MW
+
+
+class BlockTransformer(TransformerPlant):
+    """Yükü bataryanın şarj ve deşarjıyla, havası sahanınkiyle değişen blok trafosu."""
+
+    def profile_inputs(self, at: datetime) -> tuple[float, float]:
+        phase = fleet_phase(at)
+        return block_load(phase) * 1000 / self.rating.kva, fleet_ambient(phase)
+
+
+@dataclass(frozen=True)
+class Site:
+    """SWAPP'taki bir saha: trafolarının cinsi, etiketi ve kayıttaki adları."""
+
+    plant: Callable[..., TransformerPlant]
+    rating: Rating
+    transformers: tuple[str, ...]
+    seed: int
+    about: str
+    load: dict
+
+
+SITES = {
+    "ges": Site(
+        StationTransformer, RATING, TRANSFORMERS, SEED,
+        "SWAPP'ın sentetik filosundaki Konya GES istasyon trafoları için kayıt: ölçümler ve ikizin sonuçları.",
+        {"plantMW": PLANT_MW, "stations": STATIONS},
+    ),
+    "bess": Site(
+        BlockTransformer, BLOCK_RATING, tuple(f"transformer-{k}" for k in range(1, 5)), 40,
+        "SWAPP'ın sentetik filosundaki İç Anadolu BESS blok trafoları için kayıt: ölçümler ve ikizin sonuçları.",
+        {"blockMW": BLOCK_MW, "auxMW": AUX_MW, "blocks": 4},
+    ),
+}  # fmt: skip
+
+
+def world(seed: int, case: str, site: Site = SITES["ges"]):
     faults, scenarios = (), ()
     if case == "sogutma":
         faults = (CoolingDegradation(EVENT, ramp=DAY, factor=1.15, hold=10 * DAY),)
@@ -100,8 +152,8 @@ def world(seed: int, case: str):
         scenarios = (SensorDrift(*OIL, EVENT, 10 * DAY, rate_per_day=-0.6),)
     elif case == "donma":
         scenarios = (StuckSensor(*OIL, EVENT, timedelta(hours=12)),)
-    plant = StationTransformer(
-        "konya-ges", START, RATING, "flat", 1.0, 0.0, seed=seed, realism=Realism(), faults=faults
+    plant = site.plant(
+        "saha", START, site.rating, "flat", 1.0, 0.0, seed=seed, realism=Realism(), faults=faults
     )
     days = max(days for name, days in SCHEDULE if name == case)
     r = simulate(plant, START, WATCH + days * DAY, STEP, scenarios)
@@ -143,14 +195,14 @@ def rounded(values: list, digits: int) -> list:
     return [None if v is None else round(v, digits) for v in values]
 
 
-def transformer(seed: int) -> dict:
-    healthy_plant, healthy = world(seed, "saglikli")
+def transformer(seed: int, site: Site = SITES["ges"]) -> dict:
+    healthy_plant, healthy = world(seed, "saglikli", site)
     obs = observations(healthy.samples, healthy_plant.rating.lv_current)
     monitor = Monitor.fit(obs.window(*TRAIN), healthy_plant.nominal_params, paper=healthy_plant.paper)
     runs = {"saglikli": (healthy_plant, healthy)}
     for case in CASES:
         if case not in runs:
-            runs[case] = world(seed, case)
+            runs[case] = world(seed, case, site)
     joined: dict[str, list] = {}
     for case, days in SCHEDULE:
         part = segment(*runs[case], monitor, days)
@@ -182,27 +234,27 @@ def commit() -> str:
         return ""
 
 
-def export() -> dict:
+def export(site: Site = SITES["ges"]) -> dict:
     spec = signals()
     units = []
-    for k, unit in enumerate(TRANSFORMERS):
-        data = transformer(SEED + k)
+    for k, unit in enumerate(site.transformers):
+        data = transformer(site.seed + k, site)
         units.append({"id": unit, "traces": [rounded(data[s["name"]], digits(s)) for s in spec]})
     total_days = sum(days for _, days in SCHEDULE)
     length = total_days * STEPS_A_DAY
     assert all(len(trace) == length for u in units for trace in u["traces"])
     return {
-        "about": __doc__.split("\n\n")[0],
+        "about": site.about,
         "source": {"repository": "github.com/akyuzirem/transformer-twin", "script": "scripts/swapp_export.py", "commit": commit()},
         "cycleS": CYCLE_S,
         "stepS": STEP_S,
         "simulatedMinutesPerStep": STEP / timedelta(minutes=1),
-        "rating": {"kva": RATING.kva, "lvVoltage": RATING.lv_voltage, "p0": RATING.p0, "pk": RATING.pk, "cooling": "ONAN"},
-        "load": {"plantMW": PLANT_MW, "stations": STATIONS},
+        "rating": {"kva": site.rating.kva, "lvVoltage": site.rating.lv_voltage, "p0": site.rating.p0, "pk": site.rating.pk, "cooling": "ONAN"},
+        "load": site.load,
         "cases": CASES,
         "schedule": [{"case": name, "days": days} for name, days in SCHEDULE],
         # Trafolar sırayı birbirinden bu kadar adım kaydırılmış oynatır.
-        "offsets": [round(k * total_days / len(TRANSFORMERS)) * STEPS_A_DAY for k in range(len(TRANSFORMERS))],
+        "offsets": [round(k * total_days / len(site.transformers)) * STEPS_A_DAY for k in range(len(site.transformers))],
         "signals": spec,
         "transformers": units,
     }  # fmt: skip
@@ -222,8 +274,9 @@ def write(data: dict, path: Path) -> None:
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dosya", type=Path)
+    p.add_argument("--saha", choices=list(SITES), default="ges")
     a = p.parse_args()
-    data = export()
+    data = export(SITES[a.saha])
     write(data, a.dosya)
     steps = len(data["transformers"][0]["traces"][0])
     print(f"{a.dosya}: {a.dosya.stat().st_size // 1024} KiB, {len(data['transformers'])} trafo, {steps} adım")
