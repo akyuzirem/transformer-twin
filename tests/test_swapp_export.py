@@ -1,5 +1,6 @@
 """SWAPP kaydı filonun gününe oturur: istasyon trafosunun yükü santralin gücüyle aynı biçimde değişir."""
 
+import json
 import math
 
 from scripts.swapp_export import (
@@ -13,6 +14,7 @@ from scripts.swapp_export import (
     STEPS_A_DAY,
     StationTransformer,
     fleet_load,
+    write,
 )
 
 
@@ -33,3 +35,13 @@ def test_station_load_follows_the_plant_and_is_zero_at_night():
         assert 14 <= ambient <= 28
     noon, _ = plant.profile_inputs(START + DAY / 4)
     assert 0.8 < noon <= 1.0  # bir istasyon trafosu öğlen anma gücüne yakın yüklenir
+
+
+def test_the_page_gets_the_same_record_as_a_script(tmp_path):
+    data = {"cycleS": 1800, "transformers": [{"id": "transformer-1", "traces": [[1.5, None]]}]}
+    write(data, tmp_path / "kayit.json")
+    write(data, tmp_path / "kayit.js")
+    as_json = (tmp_path / "kayit.json").read_text(encoding="utf-8")
+    as_script = (tmp_path / "kayit.js").read_text(encoding="utf-8")
+    assert json.loads(as_json) == data
+    assert as_script == f"window.GES_KAYDI={as_json};\n"

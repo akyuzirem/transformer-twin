@@ -13,6 +13,7 @@ SWAPP'a giden günleri cevap anahtarını görmeden değerlendirir. Kayıttaki i
 günlerdeki gerçek çıktısıdır; SWAPP'ta yeniden hesaplanmaz.
 
     uv run python -m scripts.swapp_export <SWAPP>/ops/demo/transformer_traces.json
+    uv run python -m scripts.swapp_export swapp/ges_kaydi.js    # sayfanın saha izleme görünümü için
 """
 
 import argparse
@@ -207,12 +208,23 @@ def export() -> dict:
     }  # fmt: skip
 
 
+def write(data: dict, path: Path) -> None:
+    """Kaydı yazar: `.json` SWAPP için; `.js` sayfa (index.html) için, `window.GES_KAYDI` olarak.
+
+    Sayfa kaydı bir betik olarak yükler; böylece dosyadan (`file://`) açılan sayfada da çalışır.
+    """
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    if path.suffix == ".js":
+        text = f"window.GES_KAYDI={text};\n"
+    path.write_text(text, encoding="utf-8")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dosya", type=Path)
     a = p.parse_args()
     data = export()
-    a.dosya.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    write(data, a.dosya)
     steps = len(data["transformers"][0]["traces"][0])
     print(f"{a.dosya}: {a.dosya.stat().st_size // 1024} KiB, {len(data['transformers'])} trafo, {steps} adım")
     for u in data["transformers"]:

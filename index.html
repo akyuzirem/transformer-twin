@@ -56,6 +56,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .big dd.alarm{color:var(--red)}
 .status{margin-top:10px;font-weight:600}
 .status.bad{color:var(--red)}.status.good{color:var(--ok)}
+[hidden]{display:none!important}
+.status.warn{color:var(--warn)}
+.status small{display:block;font-weight:400;color:var(--mute);margin-top:4px;line-height:1.45}
+.strip{display:block;width:100%;height:16px;margin-top:8px;border-radius:4px;overflow:hidden}
+.strip-key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);margin-top:4px}.strip-key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-inline-end:4px;vertical-align:-1px}
+.tag.st{border-inline-start:5px solid var(--c);font-weight:600}.tag.st small{display:block;font-weight:400;color:var(--mute)}
 .time{display:flex;gap:10px;align-items:center;margin-top:10px}
 .time input{flex:1}
 .info h3{margin-bottom:4px}
@@ -122,8 +128,13 @@ footer{padding:24px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="Trafonun döndürülebilen 3B modeli"></canvas>
     <div class="tags" id="tags"></div>
+    <div class="tags" id="stTags"></div>
     <div class="tools">
-      <div class="seg" role="group" aria-label="Görünüm">
+      <div class="seg" role="group" aria-label="Kaynak">
+        <button data-mode="design" aria-pressed="true">Tasarım</button><button data-mode="watch" aria-pressed="false">Saha izleme</button>
+      </div>
+      <button class="btn" id="toSite" hidden>← GES sahası</button>
+      <div class="seg" role="group" aria-label="Görünüm" id="views">
         <button data-view="out" aria-pressed="true">Dış</button><button data-view="xray" aria-pressed="false">Röntgen</button><button data-view="ex" aria-pressed="false">Patlatılmış</button>
       </div>
       <button class="btn" id="heat">Isı renkleri</button>
@@ -143,6 +154,8 @@ footer{padding:24px 0 40px;color:var(--mute);font-size:13px;border-top:1px solid
         <div><dt>Anlık verim</dt><dd id="rE">–</dd></div>
       </dl>
       <div class="time"><button class="btn" id="play" aria-label="Günü oynat">▶</button><input type="range" id="t" min="0" max="1439" value="1170" aria-label="Günün saati"><output id="tO">19:30</output></div>
+      <svg class="strip" id="strip" hidden role="img" aria-label="Seçili trafonun kayıt boyunca ikiz kararları"></svg>
+      <div class="strip-key" id="stripKey" hidden><span><i style="background:#2e9e5b"></i>Değişiklik yok</span><span><i style="background:#e0a63a"></i>Belirsiz / sensör donmuş</span><span><i style="background:#e8251a"></i>Soğutma veya sensör</span></div>
       <div class="status" id="st"></div>
     </div>
     <div class="card info" id="info"></div>
@@ -269,7 +282,7 @@ const eco=s=>{const r=(dry()?ECO_DRY:ECO).find(e=>e[0]===s);if(r)return{p0:r[1],
 const ukMin=s=>dry()?(s<630?4:6):s<=630?4:s<=1250?5:s<=2500?6:s<=6300?7:8
 const thermalDefaults=s=>dry()?{dor:S.paper==='H'?125:100,dhr:20,tau:60,q:1.6}:s<=2500?{dor:55,dhr:23,to:180,tw:4,x:0.8,y:1.6,k11:1,k21:1,k22:2}:{dor:52,dhr:26,to:210,tw:10,x:0.8,y:1.3,k11:0.5,k21:2,k22:2}
 
-const S={kind:'oil',fan:false,kva:1000,hv:34.5,type:'hermetic',p0:0,pk:0,uk:0,pf:0.9,prof:'home',peak:105,amb:25,dor:55,dhr:23,paper:'kraft',t:1170,view:'out',heat:false,labels:true,sel:'hv',grid:103,load:80,dgaFault:null}
+const S={kind:'oil',fan:false,kva:1000,hv:34.5,type:'hermetic',p0:0,pk:0,uk:0,pf:0.9,prof:'home',peak:105,amb:25,dor:55,dhr:23,paper:'kraft',t:1170,view:'out',heat:false,labels:true,sel:'hv',grid:103,load:80,dgaFault:null,mode:'design'}
 const TYPES={oil:[['hermetic','Hermetik'],['cons','Genleşme depolu']],dry:[['encl','Muhafazalı (IP23)'],['open','Açık (IP00)']]}
 const PAPERS={oil:[['kraft',"Normal kraft (98 °C'de nominal)"],['tu',"Isıl iyileştirilmiş (110 °C'de nominal)"]],dry:[['F','F sınıfı (155 °C)'],['H','H sınıfı (180 °C)']]}
 const opts=(a,v)=>a.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('')
@@ -469,6 +482,8 @@ const tagsEl=$('tags');let tagEls={}
 function mkTags(){tagsEl.innerHTML=Object.keys(groups).filter(k=>k!=='base').map(k=>`<span class="tag" data-id="${k}">${cc(k).n}</span>`).join('');tagEls={};tagsEl.querySelectorAll('.tag').forEach(t=>{tagEls[t.dataset.id]=t;t.onclick=()=>select(t.dataset.id)})}
 const v3=new THREE.Vector3()
 function placeTags(){const w=stage.clientWidth,h=stage.clientHeight,small=w<560
+  if(S.mode==='watch'&&W.site){for(const el of Object.values(tagEls))el.style.display='none';placeStations(w,h);return}
+  for(const el of stTagEls)el.style.display='none'
   for(const[k,el]of Object.entries(tagEls)){const G=groups[k];const vis=(S.labels&&(!small||k===S.sel))||k===S.sel
     const hidden=(k==='oil'&&S.view!=='xray')||(!dry()&&['core','lv','hv'].includes(k)&&S.view==='out')
     if(!vis||hidden){el.style.display='none';continue}
@@ -487,23 +502,26 @@ const ramp=[[30,[47,107,216]],[55,[56,163,165]],[80,[224,177,58]],[105,[232,112,
 function heatColor(t){const mx=dry()?limH()+10:130;t=30+(clamp(t,30,mx)-30)*100/(mx-30);for(let i=1;i<ramp.length;i++)if(t<=ramp[i][0]){const[a,ca]=ramp[i-1],[b2,cb]=ramp[i],u=(t-a)/(b2-a);return new THREE.Color(...ca.map((c,j)=>(c+(cb[j]-c)*u)/255))}}
 const base={lv:0xb86a2e,hv:0xc8894f,core:0x3c4146,oil:0xd8a32a,tank:0x8e979d,fins:0x8e979d}
 function paint(){const s=SIM,i=S.t;for(const k in base)mats[k].color.set(base[k]);if(dry()){mats.hv.color.set(0x7d8c96);mats.lv.color.set(0xa9adb0)}
-  if(S.heat&&s){const o=s.o[i],h=s.h[i];mats.hv.color.copy(heatColor(h));mats.lv.color.copy(heatColor(h-6));mats.core.color.copy(heatColor(o-5));mats.oil.color.copy(heatColor(o));mats.tank.color.copy(heatColor(o-8));mats.fins.color.copy(heatColor(o-15))}
-  for(const m of bodyMeshes){const k=m.userData.mk;if(!k)continue;const sel=m.userData.id===S.sel||(S.dgaFault&&DGA_LOC[S.dgaFault]?.includes(m.userData.id))
+  const wa=S.mode==='watch'&&W.rec,hi=wa?watchParts():[]
+  if(S.heat&&wa){const v=vals(W.i),o=v.twin??v.oil,h=v.h;if(o!=null){mats.core.color.copy(heatColor(o-5));mats.oil.color.copy(heatColor(o));mats.tank.color.copy(heatColor(o-8));mats.fins.color.copy(heatColor(o-15))}if(h!=null){mats.hv.color.copy(heatColor(h));mats.lv.color.copy(heatColor(h-6))}}
+  else if(S.heat&&s){const o=s.o[i],h=s.h[i];mats.hv.color.copy(heatColor(h));mats.lv.color.copy(heatColor(h-6));mats.core.color.copy(heatColor(o-5));mats.oil.color.copy(heatColor(o));mats.tank.color.copy(heatColor(o-8));mats.fins.color.copy(heatColor(o-15))}
+  for(const m of bodyMeshes){const k=m.userData.mk;if(!k)continue;const sel=m.userData.id===S.sel||hi.includes(m.userData.id)||(!wa&&S.dgaFault&&DGA_LOC[S.dgaFault]?.includes(m.userData.id))
     if(sel){if(m.userData.own)m.material.copy(mats[k]);else{m.material=mats[k].clone();m.userData.own=true}m.material.emissive.set(0x8a1510)}
     else if(m.userData.own){m.material.dispose();m.material=mats[k];m.userData.own=false}}
-  $('scale').style.display=S.heat?'block':'none';$('heat').classList.toggle('on',S.heat);$('lbl').classList.toggle('on',S.labels)}
+  $('scale').style.display=S.heat&&!(S.mode==='watch'&&W.site)?'block':'none';$('heat').classList.toggle('on',S.heat);$('lbl').classList.toggle('on',S.labels)}
 function tagMats(){for(const m of bodyMeshes){for(const[k,v]of Object.entries(mats))if(v===m.material)m.userData.mk=k}}
 
 const ray=new THREE.Raycaster(),pt=new THREE.Vector2();let down=null
 cv.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY])
 cv.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=cv.getBoundingClientRect();pt.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(pt,cam)
+  if(S.mode==='watch'&&W.site){const hit=ray.intersectObjects(stMeshes,false)[0];if(hit)openStation(hit.object.userData.st);return}
   const hits=ray.intersectObjects(bodyMeshes.filter(m=>m.parent.visible&&!(S.view!=='out'&&['tank','fins','cover','oil','encl'].includes(m.userData.id))),false);if(hits[0])select(hits[0].object.userData.id)})
 
 function resize(){const w=stage.clientWidth,h=stage.clientHeight;R3.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
 new ResizeObserver(resize).observe(stage)
 function loop(){requestAnimationFrame(loop);for(const G of Object.values(groups))if(G.userData.target)G.position.lerp(G.userData.target,0.12);ctl.update();R3.render(scene,cam);placeTags()
   if(frame>0){frame--;const ty=S.view==='ex'?view3.H*1.35:view3.H*0.75,want=view3.d*(S.view==='ex'?2.3:1.39);ctl.target.y+=(ty-ctl.target.y)*0.12;const off=cam.position.clone().sub(ctl.target),len=off.length();off.setLength(len+(want-len)*0.12);cam.position.copy(ctl.target).add(off)}
-  if(playing){S.t=(S.t+2)%1440;$('t').value=S.t;live()}}
+  if(playing){if(S.mode==='watch'){if(W.rec&&++W.tick%3===0){W.w=(W.w+1)%W.rec.L;$('t').value=W.w;live()}}else{S.t=(S.t+2)%1440;$('t').value=S.t;live()}}}
 
 // ---------- panels ----------
 function select(id){S.sel=id;const c=cc(id);$('info').innerHTML=`<h3>${c.n}</h3><p>${c.r}</p><dl><div><dt>İkizde izlenen</dt><dd>${c.m}</dd></div><div><dt>Tipik arıza</dt><dd>${c.f}</dd></div><div><dt>İlgili test</dt><dd>${c.t}</dd></div></dl><div class="chips">${Object.keys(groups).filter(k=>k!=='base').map(k=>`<button data-c="${k}" class="${k===id?'sel':''}">${cc(k).n}</button>`).join('')}</div>`
@@ -511,7 +529,7 @@ function select(id){S.sel=id;const c=cc(id);$('info').innerHTML=`<h3>${c.n}</h3>
 
 let SIM=null,playing=false
 const hhmm=i=>String(Math.floor(i/60)).padStart(2,'0')+':'+String(i%60).padStart(2,'0')
-function live(){const s=SIM,i=S.t,k=s.K[i]
+function live(){if(S.mode==='watch')return liveWatch();const s=SIM,i=S.t,k=s.K[i]
   $('tO').value=hhmm(i);$('rK').innerHTML=`${fmt(k*100)}<small>%</small>`;$('rA').innerHTML=`${fmt(s.a[i],1)}<small>°C</small>`
   $('rO').innerHTML=`${fmt(s.o[i],1)}<small>°C</small>`;$('rO').className=!dry()&&s.o[i]>105?'alarm':''
   $('rH').innerHTML=`${fmt(s.h[i],1)}<small>°C</small>`;$('rH').className=s.h[i]>limH()?'alarm':''
@@ -629,14 +647,109 @@ $('amb').oninput=()=>{S.amb=+$('amb').value;all()}
 $('paper').onchange=()=>{S.paper=$('paper').value;if(dry()){fillDesign()}all()}
 $('grid').oninput=()=>{S.grid=+$('grid').value;taps()}
 $('load').oninput=()=>{S.load=+$('load').value;taps()}
-$('t').oninput=()=>{S.t=+$('t').value;live();design()}
-$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'❚❚':'▶';$('play').setAttribute('aria-label',playing?'Durdur':'Günü oynat')}
+$('t').oninput=()=>{if(S.mode==='watch'){W.w=+$('t').value;live();return}S.t=+$('t').value;live();design()}
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'❚❚':'▶';$('play').setAttribute('aria-label',playing?'Durdur':S.mode==='watch'?'Kaydı oynat':'Günü oynat')}
 for(const id of['m0','mk','mu','mr','mpd'])$(id).addEventListener('input',test)
 $('mFill').onclick=()=>{fillMeasured();test()}
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{S.view=b.dataset.view;applyView(false);paint()})
 $('heat').onclick=()=>{S.heat=!S.heat;paint()}
 $('lbl').onclick=()=>{S.labels=!S.labels;paint()}
 new ResizeObserver(()=>{if(SIM){design();drawDay();dga()}}).observe($('effC'))
+
+
+// ---------- saha izleme (GES) ----------
+// Konya GES'in üç istasyon trafosu: SWAPP'ın oynattığı ölçümler ve ikizin sonuçları (scripts/swapp_export.py → swapp/ges_kaydi.js).
+// Sayfa kaydı yalnız oynatır; ikiz bu sonuçları cevap anahtarını görmeden, kaydı üretirken hesapladı.
+const W={rec:null,i:0,w:0,site:true,saved:null,tick:0,stripFor:-1,part:null}
+const VERD={0:['Değişiklik yok','good','#2e9e5b','Ölçülen üst yağ ikizin beklediği aralıkta; soğutma ve sensör tasarımdaki gibi.'],
+  1:['Bir şey değişiyor, kanıt birikiyor','warn','#e0a63a','Üst yağ ikizin beklediğinden ayrılıyor; soğutma mı sensör mü henüz ayırt edilemiyor.'],
+  2:['Soğutma bozuluyor','bad','#e8251a','Aynı yükte trafo daha sıcak çalışıyor: ısıl direnç artıyor. Oluklu duvarları ve havalandırmayı kontrol edin.'],
+  3:['Üst yağ sensörü kayıyor','bad','#e8251a','Trafo değil ölçüm değişiyor: yağ termometresini kalibre edin.']}
+const STUCK=['Üst yağ sensörü donmuş','warn','#e0a63a','Termometre aynı değeri tekrarlıyor; ikiz ölçümü dışarıda bırakıyor ve bu sürede tahmin vermiyor.']
+const KEYS={load:'load_current',oil:'top_oil_temperature',amb:'ambient_temperature',twin:'twin_top_oil_temperature',h:'hot_spot_temperature',lo:'hot_spot_temperature_p05',hi:'hot_spot_temperature_p95',V:'relative_aging_rate',c:'cooling_resistance_factor',b:'oil_sensor_bias',verdict:'change_verdict',stuck:'oil_sensor_stuck'}
+const pos=i=>(W.w+W.rec.offsets[i])%W.rec.L
+function vals(i,p=pos(i)){const r=W.rec,u=r.transformers[i],o={};for(const[k,n]of Object.entries(KEYS))o[k]=u.traces[r.idx[n]][p];return o}
+const stateOf=v=>v.stuck===1?STUCK:VERD[v.verdict]??['Karar yok','','#9aa5af','İkiz henüz karar vermedi.']
+function watchParts(){if(W.site)return[];const v=vals(W.i);return v.stuck===1||v.verdict===3?['thermo']:v.verdict===2?['fins']:[]}
+function caseAt(p){const r=W.rec;let d=Math.floor(p/r.perDay);for(const c of r.schedule){if(d<c.days)return r.cases[c.case];d-=c.days}return''}
+function stamp(){const r=W.rec,m=(360+(W.w%r.perDay)*r.simulatedMinutesPerStep)%1440;return `Gün ${Math.floor(W.w/r.perDay)+1} · ${hhmm(Math.round(m))}`}
+function loadRec(then){if(loadRec.busy)return;loadRec.busy=1;$('st').className='status';$('st').textContent='Saha kaydı yükleniyor…'
+  const el=document.createElement('script');el.src='swapp/ges_kaydi.js'
+  el.onload=()=>{const r=window.GES_KAYDI;r.idx=Object.fromEntries(r.signals.map((x,k)=>[x.name,k]));r.L=r.transformers[0].traces[0].length
+    r.perDay=Math.round(r.cycleS/r.stepS);r.In=r.rating.kva*1000/(Math.sqrt(3)*r.rating.lvVoltage);W.rec=r;loadRec.busy=0;then()}
+  el.onerror=()=>{loadRec.busy=0;$('st').className='status bad';$('st').textContent='Saha kaydı yüklenemedi (swapp/ges_kaydi.js).'}
+  document.head.appendChild(el)}
+
+let site=null,stMeshes=[],stMarks=[],stTagEls=[]
+const stX=[-8.5,0,8.5]
+function buildSite(){site=new THREE.Group();scene.add(site)
+  const gnd=new THREE.Mesh(new THREE.PlaneGeometry(40,30),M(0x7d8a6c,{roughness:1,metalness:0}));gnd.rotation.x=-Math.PI/2;site.add(gnd)
+  const pv=M(0x223a57,{roughness:0.3,metalness:0.45}),post=M(0x9aa3a9)
+  for(let z=-11;z<=11;z+=2.4){if(Math.abs(z)<3.2)continue
+    for(const x of[-8.5,0,8.5]){const t=box(7.6,0.06,1.5,pv);t.rotation.x=-0.45;t.position.set(x,1.05,z);site.add(t)
+      for(const px of[-3.2,0,3.2]){const l=box(0.08,0.9,0.08,post);l.position.set(x+px,0.45,z);site.add(l)}}}
+  const house=M(0xdfe3e6),roof=M(0x7c858b),tank=M(0x8e979d)
+  stX.forEach((x,i)=>{const G=new THREE.Group();G.position.set(x,0,0);site.add(G)
+    const pad=box(7,0.15,3.4,M(0xb8bcbf,{roughness:1}));pad.position.set(0,0.075,0);G.add(pad)
+    const h=box(3,2.4,2.2,house);h.position.set(-1.6,1.35,0);G.add(h);const rf=box(3.1,0.12,2.3,roof);rf.position.set(-1.6,2.6,0);G.add(rf)
+    const tk=box(1.6,1.3,1,tank);tk.position.set(1.7,0.85,0);G.add(tk)
+    for(let k=0;k<9;k++)for(const sz of[-1,1]){const f=box(0.03,1.1,0.22,tank);f.position.set(1.0+k*0.17,0.83,sz*0.61);G.add(f)}
+    for(const bx of[-0.4,0,0.4]){const b=cyl(0.05,0.35,M(0x6b3b22),12);b.position.set(1.7+bx,1.68,0.2);G.add(b)}
+    const ring=new THREE.Mesh(new THREE.RingGeometry(1.25,1.55,40),new THREE.MeshBasicMaterial({color:0x2e9e5b,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.set(1.7,0.17,0);G.add(ring)
+    const mark=new THREE.Mesh(new THREE.SphereGeometry(0.32,24,16),new THREE.MeshStandardMaterial({color:0x2e9e5b,emissive:0x2e9e5b,emissiveIntensity:0.6}));mark.position.set(1.7,3.0,0);G.add(mark)
+    for(const m of[h,rf,tk,mark,pad])m.userData.st=i;stMeshes.push(h,rf,tk,mark,pad);stMarks.push({mark,ring,tk})})
+  $('stTags').innerHTML=stX.map((_,i)=>`<span class="tag st" data-i="${i}"></span>`).join('');stTagEls=[...$('stTags').querySelectorAll('.tag')]
+  stTagEls.forEach(el=>el.onclick=()=>openStation(+el.dataset.i))}
+function updateStations(){if(!site)return;stMarks.forEach(({mark,ring},i)=>{const v=vals(i),[n,,col]=stateOf(v),c=new THREE.Color(col)
+  mark.material.color.copy(c);mark.material.emissive.copy(c);ring.material.color.copy(c)
+  const el=stTagEls[i];el.style.setProperty('--c',col);el.innerHTML=`${W.rec.transformers[i].id.replace('transformer-','İstasyon Trafosu ')}<small>${n} · sıcak nokta ${v.h==null?'–':fmt(v.h,0)+' °C'}</small>`})}
+const v4=new THREE.Vector3()
+function placeStations(w,h){stMarks.forEach(({mark},i)=>{const el=stTagEls[i];mark.getWorldPosition(v4);v4.y+=0.5;v4.project(cam)
+  if(v4.z>1){el.style.display='none';return}el.style.display='';el.style.left=((v4.x+1)/2*w)+'px';el.style.top=((1-v4.y)/2*h-4)+'px'})}
+function showSite(on){W.site=on&&S.mode==='watch';if(W.site&&!site)buildSite()
+  root.visible=!W.site;ground.visible=!W.site;if(site)site.visible=W.site
+  $('toSite').hidden=!(S.mode==='watch'&&!W.site);$('views').hidden=W.site;$('heat').hidden=W.site;$('lbl').hidden=W.site
+  frame=0
+  if(W.site){cam.position.set(0,17,23);ctl.target.set(0,0.5,0);ctl.minDistance=8;ctl.maxDistance=60}
+  else{const d=view3.d;cam.position.set(d*0.85,d*0.55,d*0.95);ctl.target.set(0,view3.H*0.75,0);ctl.minDistance=d*0.25;ctl.maxDistance=d*3}
+  if(W.site)$('info').innerHTML=`<h3>Konya GES · istasyon trafoları</h3><p>Sahadaki her inverter istasyonunda bir 2500 kVA yağlı trafo var. Renk, o trafonun ikizinin şu anki kararı. Bir istasyona dokunun: trafonun 3B ikizi kayda bağlı olarak açılır.</p><p class="note">Kayıt SWAPP'taki Konya GES istasyon trafolarıyla aynıdır; ikiz bu sonuçları cevap anahtarını görmeden hesapladı. Üç trafo aynı senaryoyu farklı yerlerinden oynatır.</p>`
+  live()}
+function openStation(i){W.i=i;W.part=null;showSite(false);if(!watchParts().length)select('hv');live()}
+function drawStrip(){const r=W.rec,svg=$('strip'),i=W.i;if(W.stripFor!==i){const n=r.L,u=r.transformers[i],V=u.traces[r.idx[KEYS.verdict]],St=u.traces[r.idx[KEYS.stuck]]
+    let out='',start=0,prev=null;const col=p=>{const p2=(p+r.offsets[i])%n;return stateOf({verdict:V[p2],stuck:St[p2]})[2]}
+    for(let p=0;p<=n;p++){const c=p<n?col(p):null;if(c!==prev){if(prev)out+=`<rect x="${start/n*100}%" width="${(p-start)/n*100+0.05}%" height="100%" fill="${prev}"/>`;start=p;prev=c}}
+    svg.innerHTML=out+'<rect id="stripAt" width="2" height="100%" fill="var(--ink)"/>';W.stripFor=i}
+  svg.querySelector('#stripAt').setAttribute('x',`${W.w/r.L*100}%`)}
+function liveWatch(){const r=W.rec;if(!r)return;const i=W.i,v=vals(i),[n,cls,,txt]=stateOf(v)
+  $('tO').value=stamp();updateStations()
+  // Karar bir parçayı gösterdiğinde (soğutma: oluklu duvarlar, sensör: termometre) o parça seçilir ve anlatılır.
+  const part=W.site?null:watchParts()[0]??null;if(part!==W.part){W.part=part;if(part&&part!==S.sel)select(part)}
+  $('rK').previousElementSibling.textContent='Yük';$('rA').previousElementSibling.textContent='Dış hava';$('dO').textContent='Üst yağ (ölçülen)';$('rE').previousElementSibling.textContent='Soğutma c · sensör b'
+  for(const id of['rO','rH','rV'])$(id).className=''
+  $('rK').innerHTML=v.load==null?'–':`${fmt(100*v.load/r.In)}<small>% · ${fmt(v.load)} A</small>`
+  $('rA').innerHTML=`${fmt(v.amb,1)}<small>°C</small>`
+  $('rO').innerHTML=`${fmt(v.oil,1)}<small>°C · ikiz ${v.twin==null?'–':fmt(v.twin,1)}</small>`
+  $('rH').innerHTML=v.h==null?'–<small> tahmin yok</small>':`${fmt(v.h,1)}<small>°C · %90: ${fmt(v.lo,1)}–${fmt(v.hi,1)}</small>`
+  $('rV').innerHTML=v.V==null?'–':`${fmt(v.V,v.V<10?2:0)}<small>× nominal</small>`
+  $('rE').innerHTML=v.c==null?'–':`×${fmt(v.c,3)}<small> · ${fmt(v.b,1)} K</small>`
+  const who=W.site?'Saha':r.transformers[i].id.replace('transformer-','İstasyon Trafosu ')
+  $('st').className='status '+(W.site?'':cls)
+  $('st').innerHTML=W.site?`Saha görünümü: değerler İstasyon Trafosu ${i+1} için. Bir istasyona dokunun.<small>Kayıt: ${caseAt(pos(i))}</small>`:`${who}: ${n}<small>${txt}</small><small>Kayıttaki senaryo: ${caseAt(pos(i))}</small>`
+  drawStrip();paint()}
+function setMode(m){if(m===S.mode)return
+  if(m==='watch'&&!W.rec)return loadRec(()=>setMode('watch'))
+  if(m==='watch'){W.saved={kind:S.kind,kva:S.kva,type:S.type,hv:S.hv,p0:S.p0,pk:S.pk,uk:S.uk,dor:S.dor,dhr:S.dhr,heat:S.heat,sel:S.sel,dgaFault:S.dgaFault}
+    S.mode='watch';S.kind='oil';S.kva=W.rec.rating.kva;S.type='hermetic';S.hv=34.5;S.heat=true;S.dgaFault=null;$('kind').value='oil';setKind();$('hv').value='34.5';fillDesign()
+    $('t').max=W.rec.L-1;$('t').value=W.w;$('t').setAttribute('aria-label','Kayıttaki an')}
+  else{S.mode='design';Object.assign(S,W.saved);$('kind').value=S.kind;setKind();$('hv').value=String(S.hv);for(const k of['p0','pk','uk','dor','dhr'])$(k).value=S[k]
+    $('t').max=1439;$('t').value=S.t;$('t').setAttribute('aria-label','Günün saati')
+    $('rK').previousElementSibling.textContent='Yük';$('rA').previousElementSibling.textContent='Ortam';$('dO').textContent=dry()?'Ortalama sargı':'Üst yağ';$('rE').previousElementSibling.textContent='Anlık verim'}
+  for(const id of['kind','kva','hv','type'])$(id).disabled=S.mode==='watch'
+  $('strip').hidden=$('stripKey').hidden=S.mode!=='watch'
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode))
+  build();select(S.sel in groups?S.sel:'hv');showSite(S.mode==='watch');all()}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode))
+$('toSite').onclick=()=>showSite(true)
 
 // Address parameters, e.g. ?tip=kuru&kva=1600&yg=34.5&yapi=acik: another twin opens this one on its own transformer.
 const q=new URLSearchParams(location.search)
@@ -646,6 +759,8 @@ const yg=+q.get('yg');if(yg>0&&yg<=36){if(![...$('hv').options].some(o=>+o.value
 const yapi={hermetik:'hermetic',depolu:'cons',muhafazali:'encl',acik:'open'}[q.get('yapi')];if(yapi)S.type=yapi
 $('kind').value=S.kind
 setKind();fillDesign();build();gasTable();select('hv');all();dga();resize();loop()
+// ?izleme=ges&trafo=2: saha izleme görünümü, istenirse doğrudan bir istasyon trafosuyla açılır.
+if(q.get('izleme')==='ges'){const n=+q.get('trafo');loadRec(()=>{setMode('watch');if(n>=1&&n<=W.rec.transformers.length)openStation(n-1)})}
 if(matchMedia('(prefers-reduced-motion:reduce)').matches)ctl.enableDamping=false
 }
 </script>
